@@ -153,6 +153,7 @@ in
       openssl
       opentofu
       openvpn
+      inputs.patchmill.packages.x86_64-linux.patchmill
       pbzip2
       pciutils
       pokete
@@ -253,7 +254,6 @@ in
       gitg
       github-desktop
       gitkraken
-      gittyup
       gnome-boxes
       gnome-disk-utility
       gnome-firmware

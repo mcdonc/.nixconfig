@@ -2,7 +2,7 @@
   description = "Chris' Jawns";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable"; # pre-26.11; pin release-26.11 at branch-off
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11"; 
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     nixpkgs-2411.url = "github:NixOS/nixpkgs/nixos-24.11";
     nixpkgs-2511.url = "github:NixOS/nixpkgs/nixos-25.11";
@@ -34,6 +34,7 @@
     microvm.inputs.nixpkgs.follows = "nixpkgs";
     # nixpkgs-olive.url =
     #   "github:NixOS/nixpkgs/0aca8f43c8dba4a77aa0c16fb0130237c3da514c";
+    patchmill.url = "path:/home/chrism/projects/patchmill";
   };
 
   outputs =
