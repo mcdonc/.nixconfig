@@ -175,9 +175,14 @@
       enable = true;
       support32Bit = true;
     };
-    jack.enable = true;
     pulse.enable = true;
   };
+
+  # `services.pipewire.jack.enable` is deprecated (it polluted the whole
+  # session with a global LD_LIBRARY_PATH). JACK clients (ardour, guitarix,
+  # hydrogen, xruncounter, jack-example-tools, qjackctl) must now be launched
+  # with the `pw-jack` wrapper instead, e.g. `pw-jack ardour`.
+  environment.systemPackages = [ pkgs.pipewire.jack ];
 
   services.mullvad-vpn.enable = true;
   # XXX26.11 package split: pkgs.mullvad-vpn no longer contains the daemon;
