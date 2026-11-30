@@ -7,7 +7,7 @@
     nixpkgs-2411.url = "github:NixOS/nixpkgs/nixos-24.11";
     nixpkgs-2511.url = "github:NixOS/nixpkgs/nixos-25.11";
     nixos-hardware.url = "github:NixOS/nixos-hardware";
-    home-manager.url = "github:nix-community/home-manager"; # unstable until release-26.11 branch exists
+    home-manager.url = "github:nix-community/home-manager/release-26.11"; # unstable until release-26.11 branch exists
     # musnix.url = "github:musnix/musnix";
     # musnix.inputs.nixpkgs.follows = "nixpkgs";
     #nixtheplanet.url = "github:matthewcroughan/NixThePlanet";
