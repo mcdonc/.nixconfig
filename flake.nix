@@ -34,7 +34,7 @@
     microvm.inputs.nixpkgs.follows = "nixpkgs";
     # nixpkgs-olive.url =
     #   "github:NixOS/nixpkgs/0aca8f43c8dba4a77aa0c16fb0130237c3da514c";
-    patchmill.url = "path:/home/chrism/projects/patchmill";
+    patchmill.url = "github:mcdonc/patchmill/i455-run-once-sh";
   };
 
   outputs =

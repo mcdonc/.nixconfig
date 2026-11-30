@@ -491,14 +491,18 @@
         "nixpkgs": "nixpkgs_5"
       },
       "locked": {
-        "lastModified": 1796006085,
-        "narHash": "sha256-T+Yu0+DaNenNJTDO3C0SFkDbZfiIqjiPrg0bsXMUJk0=",
-        "path": "/home/chrism/projects/patchmill",
-        "type": "path"
+        "lastModified": 1796019322,
+        "narHash": "sha256-TdQWA45rlckyJSwljN4r/qTNXu7OTPWuNbEEDghtHJQ=",
+        "owner": "mcdonc",
+        "repo": "patchmill",
+        "rev": "3dfad8efbfb272285de3b9e82a622a4f06addbbc",
+        "type": "github"
       },
       "original": {
-        "path": "/home/chrism/projects/patchmill",
-        "type": "path"
+        "owner": "mcdonc",
+        "ref": "i455-run-once-sh",
+        "repo": "patchmill",
+        "type": "github"
       }
     },
     "root": {
