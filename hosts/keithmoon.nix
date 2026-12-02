@@ -802,6 +802,12 @@
       repo = "mcdonc/msks";
       maxVms = 3;
       tokenSecret = "github-runner-msks";
+      # #1329: the container runner — jobs run at the host's own KVM
+      # level, so the nested-VM lanes (nixos-host) run at their
+      # bare-metal speed (#1327 measured 4.5x for the VM posture).
+      # kernel-level isolation is not needed for these lanes; the
+      # klangk pool above stays on the VM.
+      runnerKind = "container";
     };
   };
 

@@ -83,6 +83,34 @@ let
         '';
       };
 
+      runnerKind = lib.mkOption {
+        type = lib.types.enum [
+          "vm"
+          "container"
+        ];
+        default = "vm";
+        description = ''
+          What the pool boots per job: "vm" (a qemu VM — separate
+          kernel, kernel-level isolation, one KVM level deep) or
+          "container" (#1329: a systemd-nspawn container — the host's
+          own kernel and KVM level, so nested-VM CI lanes run at their
+          bare-metal speed; isolation is the nspawn boundary plus the
+          disposable per-job root). Jobs opt in with the label either
+          way; the runner name prefix and reaping are identical.
+        '';
+      };
+
+      containerHost = lib.mkOption {
+        type = lib.types.str;
+        default = "klangk-jit-ctr";
+        description = ''
+          nixosConfiguration name of the container this pool boots per
+          job when runnerKind is "container" (hosts/klangk-jit-ctr.nix
+          builds the root skeleton the pool copies and the runner
+          service it boots).
+        '';
+      };
+
       runnerNamePrefix = lib.mkOption {
         type = lib.types.str;
         default = "jit";
@@ -102,7 +130,9 @@ let
   # forcing a bare config during module merging would pull
   # config.services.gh-jit-pools into the merge of itself — infinite
   # recursion. (Same shape as nixpkgs' services.github-runners.)
-  enabledPools = lib.filterAttrs (_: cfg: cfg.enable) config.services.gh-jit-pools;
+  enabledPools = lib.filterAttrs (
+    _: cfg: cfg.enable
+  ) config.services.gh-jit-pools;
 in
 {
   options.services.gh-jit-pools = lib.mkOption {
@@ -124,10 +154,13 @@ in
       name: cfg:
       let
         vm = inputs.self.nixosConfigurations.${cfg.vmHost}.config;
+        ctr = inputs.self.nixosConfigurations.${cfg.containerHost}.config;
         poolScript = pkgs.writeShellScript "gh-jit-pool-${name}" (
           builtins.replaceStrings
             [
               "@vmRun@"
+              "@ctrRoot@"
+              "@runnerKind@"
               "@tokenFile@"
               "@maxVms@"
               "@runnerPrefix@"
@@ -138,6 +171,8 @@ in
             ]
             [
               "${vm.system.build.vm}/bin/run-${vm.system.name}-vm"
+              "${ctr.system.build.containerRoot}"
+              cfg.runnerKind
               "${config.age.secrets.${cfg.tokenSecret}.path}"
               (toString cfg.maxVms)
               cfg.runnerNamePrefix
@@ -156,12 +191,14 @@ in
           wants = [ "network-online.target" ];
           wantedBy = [ "multi-user.target" ];
           # jq/curl/qemu-img/flock for the pool; the VM run script needs
-          # qemu & co.
+          # qemu & co.; the container path needs systemd-nspawn (mount
+          # and umount resolve through /run/wrappers).
           path = with pkgs; [
             curl
             jq
             qemu_kvm
             util-linux
+            systemd
           ];
           serviceConfig = {
             Type = "simple";
