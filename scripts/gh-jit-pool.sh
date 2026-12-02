@@ -1,30 +1,34 @@
 #!/usr/bin/env bash
-# klangk JIT runner pool (systemd service; see hosts/roles/klangk-jit-pool.nix).
+# GitHub Actions JIT runner pool (systemd service; see
+# hosts/roles/gh-jit-pool.nix). One instance per repo: polls that repo's
+# queued jobs carrying the pool's label; boots fresh disposable runner
+# VMs (up to MAX_VMS) so GitHub can assign jobs to them. The pool does
+# NOT track which job goes to which VM — the JIT runner picks up
+# whatever GitHub assigns.
 #
-# Polls the GitHub Actions API for queued jobs carrying the "nix" label;
-# boots fresh disposable klangk-jit VMs (up to MAX_VMS) so GitHub can
-# assign jobs to them. The pool does NOT track which job goes to which
-# VM — the JIT runner picks up whatever GitHub assigns.
-#
-# Multiple hosts may run pools against the same queue. Every runner this
-# pool registers carries RUNNER_PREFIX in its name; prune_stale_runners
-# only ever touches this pool's own runners, and a VM whose runner came
-# online but was never assigned a job (it lost the boot race against
-# another pool's runner) is killed after IDLE_KILL_SECS instead of
-# idling until the hard timeout.
+# Multiple hosts may run pools against the same repo's queue. Every
+# runner this pool registers carries RUNNER_PREFIX in its name;
+# prune_stale_runners only ever touches this pool's own runners, and a
+# VM whose runner came online but was never assigned a job (it lost the
+# boot race against another pool's runner) is killed after
+# IDLE_KILL_SECS instead of idling until the hard timeout.
 #
 # Injected by the NixOS role (substituted at build time):
 #   @vmRun@        — full path to the VM closure's run-*-vm script
 #   @tokenFile@    — age-secret path holding a PAT with repo administration
 #   @maxVms@       — pool concurrency cap
 #   @runnerPrefix@ — GitHub runner name prefix for this host's pool
+#   @repo@         — owner/repo this pool serves
+#   @label@        — job label this pool's runners register with
+#   @stateDir@     — persistent dir (per-job qcow2 disks + console logs)
+#   @runDir@       — volatile dir (active-VM bookkeeping)
 # Environment (PATH): curl, jq, qemu-img, flock, coreutils.
 set -euo pipefail
 
-REPO="mcdonc/klangk"
-LABEL="nix"
-STATE=/var/lib/klangk-jit-pool # persistent: per-job qcow2 disks + console logs
-RUN=/run/klangk-jit-pool # volatile: active-VM bookkeeping
+REPO="@repo@"
+LABEL="@label@"
+STATE="@stateDir@" # persistent: per-job qcow2 disks + console logs
+RUN="@runDir@" # volatile: active-VM bookkeeping
 MAX_VMS="@maxVms@"
 VM_TIMEOUT_SECS=3600 # 60 min hard kill per VM
 IDLE_KILL_SECS=600 # kill online-but-never-assigned runners after 10 min
@@ -193,7 +197,7 @@ prune_stale_runners() {
     jq -r '.runners[]? | [.id, .name, .status] | @tsv' 2>/dev/null || true)
 }
 
-echo "pool: starting (max $MAX_VMS VMs, prefix $PREFIX, poll ${POLL_SECS}s)"
+echo "pool: starting (repo $REPO, label $LABEL, max $MAX_VMS VMs, prefix $PREFIX, poll ${POLL_SECS}s)"
 prune_stale_runners
 
 while true; do

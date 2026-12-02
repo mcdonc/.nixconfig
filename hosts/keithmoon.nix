@@ -30,10 +30,11 @@
     ./roles/mailrelayer.nix
     ./roles/zedalerts.nix
     ./roles/journalwatch.nix
-    ./roles/klangk-jit-pool.nix
-    ./roles/klangk-jit-pool-sudo.nix
+    ./roles/gh-jit-pool.nix
+    ./roles/gh-jit-pool-sudo.nix
     ./roles/nvidiapassthru.nix
     ./roles/dictation.nix
+    ./roles/msks.nix
     #./roles/vllm.nix
 
     ./roles/sudorelax.nix
@@ -728,7 +729,7 @@
 
   # klangk CI now runs on the klangk-ci VM (two runners, label "nix"); the
   # host-side runner was retired when the VM proved green. The PAT secret
-  # itself lives in roles/klangk-jit-pool.nix now.
+  # itself lives in roles/gh-jit-pool.nix now.
 
   # Autostart the klangk-ci VM at boot (system-level unit, independent of
   # any login session). The VM closure is resolved at NixOS evaluation time
@@ -736,7 +737,7 @@
   # keithmoon automatically picks up klangk-ci config changes and restarts
   # the VM with the new closure — no manual vmout step needed.
   #
-  # DISABLED since the JIT pool (klangk-jit-pool below) replaced it: the
+  # DISABLED since the JIT pools (gh-jit-pools below) replaced it: the
   # long-lived multi-runner VM's shared state caused every class of e2e
   # flake we chased (stale sessions, leaked podman state, ghost nix DB
   # entries). Keep the unit definition for rollback.
@@ -768,14 +769,39 @@
       };
     };
 
-  # klangk JIT runner pool: polls for queued e2e jobs (label "nix") and
-  # boots one disposable klangk-jit VM per job with a just-in-time runner
-  # token. Replaces the long-lived klangk-ci VM above. The pool service
-  # and the PAT secret are defined in roles/klangk-jit-pool.nix;
-  # thinknix52 runs the same role with two laptop-sized klangk-jit52 VMs.
-  services.klangk-jit-pool = {
-    enable = true;
-    maxVms = 5;
+  # GitHub Actions JIT runner pools (roles/gh-jit-pool.nix): each named
+  # instance polls one repo's queued jobs (label "nix") and boots one
+  # disposable klangk-jit VM per job with a just-in-time runner token —
+  # the same closure for both repos; only the queue differs. Replaces the
+  # long-lived klangk-ci VM above. thinknix52 runs the same role (disabled)
+  # with laptop-sized klangk-jit52 VMs.
+  services.gh-jit-pools = {
+    klangk = {
+      enable = true;
+      repo = "mcdonc/klangk";
+      maxVms = 5;
+      tokenSecret = "github-runner-klangk";
+    };
+
+    # msks (github:mcdonc/msks): same disposable klangk-jit VMs, the
+    # mcdonc/msks job queue. The pool's runner VM already carries the
+    # msks lanes' needs: the devenv toolchain, and nested KVM (the ci
+    # user rides the kvm group, keithmoon has kvm_intel nested=1) for
+    # the real-VM smoke/host-check lanes. To turn it on: create a
+    # fine-grained PAT scoped to this one repo with repository
+    # permissions Administration (read and write — mints jitconfig,
+    # deletes runners) and Actions (read-only — polls the queued-jobs
+    # queue), then
+    #   agenix -e secrets/github-runner-msks.age
+    # (the secrets.nix entry already exists), flip enable to true, and
+    # `nixos-rebuild switch`. Jobs opt in from the repo with
+    # `runs-on: nix` (smoke-debian.yml already carries the opt-in).
+    msks = {
+      enable = true;
+      repo = "mcdonc/msks";
+      maxVms = 3;
+      tokenSecret = "github-runner-msks";
+    };
   };
 
   services.strata.enable = false;

@@ -1,14 +1,17 @@
 # NixOS VM "klangk-jit" — disposable per-job GitHub Actions runner.
 #
-# The klangk-jit-pool service on keithmoon boots one fresh copy of this VM
-# for every queued e2e job (label "nix"): it passes a just-in-time runner
-# token via qemu fw_cfg (opt/klangk/jitconfig, a host-side file the pool
-# rewrites under a start lock), boots with a brand-new sparse qcow2 rootfs
-# (the nix store arrives read-only over 9p from the host, with a writable
-# overlay on the fresh rootfs), the runner below executes exactly one job
-# (ephemeral JIT registration), and the VM powers off. No state survives a
-# job — stale sessions, leaked podman state, and ghost nix DB entries are
-# structurally impossible.
+# A gh-jit-pool-* service (roles/gh-jit-pool.nix) on the pool host boots
+# one fresh copy of this VM for every queued job carrying the pool's
+# label ("nix"): the pool passes a just-in-time runner token via the 9p
+# xchg share (/tmp/xchg/jitconfig inside the guest, written into the
+# per-job TMPDIR before boot), boots with a brand-new sparse qcow2
+# rootfs (the nix store arrives read-only from the host, with a
+# writable overlay on the fresh rootfs), the runner below executes
+# exactly one job (ephemeral JIT registration — whatever repo minted
+# the token), and the VM powers off. No state survives a job — stale
+# sessions, leaked podman state, and ghost nix DB entries are
+# structurally impossible. The VM itself is repo-agnostic: klangk's
+# e2e jobs and msks's real-VM lanes run on the same closure.
 #
 # There is no services.github-runners instance here: registration happens
 # per job through the JIT config handed in by the pool.
@@ -115,6 +118,14 @@ in
     group = runnerUser;
     createHome = true;
     uid = runnerUid;
+    # kvm: lanes that boot real microvms inside this VM (msks's smoke/
+    # host-check suites run cloud-hypervisor on /dev/kvm) need KVM access
+    # for the unprivileged runner. That is nested KVM — the pool hosts
+    # run kvm_intel with nested=1 and qemu -cpu max exposes VMX — and
+    # NixOS's udev default is /dev/kvm 0666, so this is belt-and-braces
+    # against that default ever tightening. klangk's jobs never touch
+    # /dev/kvm.
+    extraGroups = [ "kvm" ];
     # Rootless podman's systemd cgroup manager needs the user session bus
     # (DBUS_SESSION_BUS_ADDRESS below); linger keeps user@<uid> alive.
     linger = true;

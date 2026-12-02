@@ -35,6 +35,9 @@
     # nixpkgs-olive.url =
     #   "github:NixOS/nixpkgs/0aca8f43c8dba4a77aa0c16fb0130237c3da514c";
     patchmill.url = "github:mcdonc/patchmill/i455-run-once-sh";
+    # msks workspace-microvm daemon + host client (hosts/roles/msks.nix).
+    # No nixpkgs follows: the flake's own pin builds the wheel.
+    msks.url = "github:mcdonc/msks";
   };
 
   outputs =

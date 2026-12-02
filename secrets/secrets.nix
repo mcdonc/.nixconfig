@@ -334,6 +334,11 @@ in
     klangk-ci
     klangk-ci-bootstrap
   ];
+  "github-runner-msks.age".publicKeys = [
+    chrism
+    keithmoon
+    thinknix52
+  ];
   # The VM's fixed ssh host key (see klangk-ci-host-key.README). Encrypted
   # so it can be deployed into the VM without a plaintext copy in the repo.
   "klangk-ci-host-key.age".publicKeys = [
