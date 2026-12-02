@@ -90,7 +90,10 @@ cleanup_vm() {
   fi
   [ -n "$disk" ] && rm -f -- "$disk"
   [ -n "$tmpdir" ] && rm -rf -- "$tmpdir"
-  rm -f -- "$STATE/console-$vmid.log"
+  # Keep the console log (renamed): it is the only record of why a VM
+  # died — qemu's stderr lands there via the boot redirection, and
+  # deleting it on reap erased every death's evidence so far.
+  mv "$STATE/console-$vmid.log" "$STATE/console-$vmid.dead.log" 2>/dev/null || true
   rm -rf -- "$dir"
   echo "pool: reaped VM $vmid (pid $pid)"
 }
