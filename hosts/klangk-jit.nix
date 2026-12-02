@@ -37,6 +37,10 @@ let
   # (or absent) means a tokenless boot (pool smoke test): power off immediately.
   jitRunnerScript = pkgs.writeShellScript "klangk-jit-runner" ''
     set -euo pipefail
+    # DEBUG (#1327 pool-death hunt): the trace lands in the journal,
+    # which ExecStopPost dumps to /tmp/xchg/journal.log — the only
+    # artifact a dead VM leaves behind.
+    set -x
     echo "klangk-jit: runner script starting (pid $$)"
     token="$(cat /tmp/xchg/jitconfig 2>/dev/null || true)"
     if [ -z "''${token// /}" ]; then
@@ -243,14 +247,11 @@ in
       # running ANY command (incl. ExecStartPre), so it cannot be the
       # runner dir (that is created by the ExecStart script itself).
       WorkingDirectory = "/home/${runnerUser}";
-      # Service stdout/stderr → serial console: systemd opens ttyS0 as root
-      # before dropping privileges, so the ci user's output reaches the
-      # pool's qemu console log.
-      StandardOutput = "tty";
-      StandardError = "tty";
-      TTYPath = "/dev/ttyS0";
-      TTYReset = false;
-      TTYVHangup = false;
+      # DEBUG (#1327 pool-death hunt): journal+console — the tty alone
+      # lost the script's output on the dying boots, and the journal is
+      # what ExecStopPost dumps to /tmp/xchg/journal.log for a dead VM.
+      StandardOutput = "journal+console";
+      StandardError = "journal+console";
       # /run/wrappers/bin first: the SUID newuidmap/newgidmap wrappers must
       # shadow any non-SUID copies. This unit carries no systemd sandbox
       # restrictions — podman-in-jobs needs namespaces, delegated cgroups,
