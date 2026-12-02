@@ -31,6 +31,7 @@
     ./roles/zedalerts.nix
     ./roles/journalwatch.nix
     ./roles/gh-jit-pool.nix
+    ./roles/msks-prefetch.nix
     ./roles/gh-jit-pool-sudo.nix
     ./roles/nvidiapassthru.nix
     ./roles/dictation.nix
@@ -814,24 +815,26 @@
   # a throwaway test; for anything real use basicAuthFile with an agenix
   # secret instead.
   services.nginx.virtualHosts."protected-test" = {
-    listen = [ { addr = "0.0.0.0"; port = 8090; } ];
-    root = "${
-      pkgs.writeTextDir "index.html" ''
-        <!doctype html>
-        <html>
-          <head><title>protected test page</title></head>
-          <body>
-            <h1>It worked.</h1>
-            <p>If you can read this, basic auth on :8090 is doing its job.</p>
-          </body>
-        </html>
-      ''
-    }";
+    listen = [
+      {
+        addr = "0.0.0.0";
+        port = 8090;
+      }
+    ];
+    root = "${pkgs.writeTextDir "index.html" ''
+      <!doctype html>
+      <html>
+        <head><title>protected test page</title></head>
+        <body>
+          <h1>It worked.</h1>
+          <p>If you can read this, basic auth on :8090 is doing its job.</p>
+        </body>
+      </html>
+    ''}";
     # NB: the module's basicAuth option treats values as plaintext (it
     # prefixes them with {PLAIN} in the generated htpasswd), so to keep a
     # crypt-hashed entry we write the htpasswd ourselves via basicAuthFile.
-    basicAuthFile = pkgs.writeText "protected-test.htpasswd"
-      "test:$apr1$4zokz5xU$RvgmtPdcxIDAM8Iw96Gn1.";
+    basicAuthFile = pkgs.writeText "protected-test.htpasswd" "test:$apr1$4zokz5xU$RvgmtPdcxIDAM8Iw96Gn1.";
   };
 
   environment.etc."security/limits.conf".text = ''
