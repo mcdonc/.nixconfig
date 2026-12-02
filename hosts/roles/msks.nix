@@ -68,12 +68,13 @@
     ];
   };
 
-  # The z.ai token for the system daemon: the same encrypted secret
-  # the dev-mode daemon reads as chrism, decrypted here under the
-  # msksd user's ownership (agenix renders one /run/agenix entry per
-  # declaration, so the chrism-owned copy stays untouched).
+  # The z.ai token for the system daemon: chrism3, a token the
+  # dev-mode daemon and the coding sessions leave alone, decrypted
+  # here under the msksd user's ownership (agenix renders one
+  # /run/agenix entry per declaration, so the chrism-owned copy
+  # stays untouched).
   age.secrets.zai-authtoken-msksd = {
-    file = ../../secrets/zai-authtoken-chrism2.age;
+    file = ../../secrets/zai-authtoken-chrism3.age;
     owner = "msksd";
     group = "msksd";
     mode = "0400";
