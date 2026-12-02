@@ -45,6 +45,24 @@
     inputs.microvm.nixosModules.host
   ];
 
+  # TEMPORARILY OFF: oauth2-proxy crash-loops while tailscaled is logged
+  # out (keithmoon fell off the tailnet — node key expiry — so MagicDNS
+  # is gone and OIDC discovery of https://keithmoon.tail33f8f4.ts.net
+  # NXDOMAINs at startup). Every `nixos-rebuild switch` reports the
+  # failed unit and exits 4 even though the switch itself applies. The
+  # rest of roles/pocket-id-sso.nix stays in place; nginx's /oauth2/*
+  # locations will 502 and the :9443 gate won't authenticate until this
+  # is reverted. Re-enable after `sudo tailscale login` rejoins the
+  # tailnet: remove this override, `nixos-rebuild switch`, then
+  #   systemctl reset-failed pocket-id-sso-configure oauth2-proxy
+  #   systemctl restart pocket-id-sso-configure oauth2-proxy
+  services.oauth2-proxy.enable = lib.mkForce false;
+  # Drop the unit file entirely too: with enable=false the role's
+  # after/requires fragment would otherwise emit a unit with no ExecStart,
+  # which systemd refuses to load ("bad unit file setting" — and the
+  # switch still tries to start it, keeping the exit-4 alive).
+  systemd.services.oauth2-proxy.enable = false;
+
   system.stateVersion = "24.05";
 
   # Podman: enable the NixOS module (provides policy.json, subuid/subgid, etc.)
