@@ -15,9 +15,9 @@
 # survives the job).
 #
 # The launch (host side, per job):
-#   systemd-nspawn --boot -D <this system's toplevel> \
+#   systemd-nspawn --boot -D <wrapper root with real nix/ dirs> \
 #     --volatile=overlay \
-#     --bind=/nix/store:/nix/.ro-store:ro \
+#     --bind-ro=/nix/store:/nix/store \
 #     --bind=/dev/kvm \
 #     --bind=<jobdir>/nix-rw:/nix-rw \
 #     --bind=<jobdir>/xchg:/tmp/xchg \
@@ -66,7 +66,7 @@ in
         set -euo pipefail
         mkdir -p /nix-rw/store-upper /nix-rw/store-work
         mount -t overlay overlay \
-          -o lowerdir=/nix/.ro-store,upperdir=/nix-rw/store-upper,workdir=/nix-rw/store-work \
+          -o lowerdir=/nix/store,upperdir=/nix-rw/store-upper,workdir=/nix-rw/store-work \
           /nix/store
       '';
     };
