@@ -64,10 +64,13 @@ in
       RemainAfterExit = true;
       ExecStart = pkgs.writeShellScript "mount-store-overlay" ''
         set -euo pipefail
+        PATH=/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin
+        export PATH
         mkdir -p /nix-rw/store-upper /nix-rw/store-work
         mount -t overlay overlay \
           -o lowerdir=/nix/store,upperdir=/nix-rw/store-upper,workdir=/nix-rw/store-work \
           /nix/store
+        echo "store overlay mounted"
       '';
     };
   };
@@ -152,8 +155,19 @@ in
     after = [
       "network-online.target"
       "nix-import-host-db.service"
+      "nix-store-overlay.service"
     ];
     wants = [ "network-online.target" ];
+    # The ci user is created by activation on the volatile overlay;
+    # wait for it (systemd resolves the User= at spawn time).
+    serviceConfig.ExecStartPre = pkgs.writeShellScript "wait-for-ci" ''
+      for i in $(seq 1 30); do
+        getent passwd ci >/dev/null 2>&1 && exit 0
+        sleep 0.2
+      done
+      echo "wait-for-ci: the ci user never appeared" >&2
+      exit 1
+    '';
     wantedBy = [ "multi-user.target" ];
     serviceConfig = {
       User = runnerUser;
