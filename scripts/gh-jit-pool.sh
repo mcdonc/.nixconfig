@@ -206,8 +206,17 @@ while true; do
   active=$(active_count)
   if [ "$active" -lt "$MAX_VMS" ]; then
     queued=$(queued_job_count)
-    # Boot VMs for queued jobs, up to available slots.
-    need=$((queued > (MAX_VMS - active) ? (MAX_VMS - active) : queued))
+    # Boot VMs for queued jobs. The count of boots already in flight
+    # (active) is part of the demand: a job stays "queued" until a
+    # runner picks it up, and a freshly-booted VM's runner takes ~90s
+    # to register — counting slots alone (queued vs MAX-active) boots
+    # a second and third VM for one job, and the losers get reaped
+    # after the assignment race. So: boot only what the queue demands
+    # beyond the VMs already serving it.
+    need=$((queued - active))
+    if [ "$need" -gt $((MAX_VMS - active)) ]; then
+      need=$((MAX_VMS - active))
+    fi
     if [ "$need" -gt 0 ]; then
       echo "pool: $queued queued jobs, $active active VMs, booting $need"
       for _ in $(seq 1 "$need"); do
