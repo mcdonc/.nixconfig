@@ -73,6 +73,16 @@ in
       "nix-command"
       "flakes"
     ];
+    # Nix's sandbox check mounts a fresh /proc in a new user+pid
+    # namespace; the kernel only allows that over a pid namespace the
+    # new user namespace owns, and this container's pid namespace is
+    # owned by the host's initial one (nspawn made it), so the check
+    # fails and every build refuses to run. The container IS the
+    # sandbox here: one job per boot, a disposable root, a per-job
+    # store overlay whose writes stay in the job's directory, and
+    # nothing survives the reap — the isolation the build sandbox
+    # would provide is provided by the container instead.
+    sandbox = false;
     trusted-users = [
       "root"
       runnerUser
