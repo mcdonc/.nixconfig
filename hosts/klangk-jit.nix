@@ -93,13 +93,19 @@ in
   # Share the host's nix tarball cache read-only so the guest doesn't
   # re-download nixpkgs/devenv/git-hooks archives (~25s saved per job).
   virtualisation.qemu.options = [
-    "-virtfs" "local,path=/home/chrism/.cache/nix/tarball-cache-v2,security_model=none,mount_tag=nix-tarball-cache,readonly=on"
+    "-virtfs"
+    "local,path=/home/chrism/.cache/nix/tarball-cache-v2,security_model=none,mount_tag=nix-tarball-cache,readonly=on"
   ];
 
   fileSystems."/home/${runnerUser}/.cache/nix/tarball-cache-v2" = {
     device = "nix-tarball-cache";
     fsType = "9p";
-    options = [ "trans=virtio" "version=9p2000.L" "cache=loose" "ro" ];
+    options = [
+      "trans=virtio"
+      "version=9p2000.L"
+      "cache=loose"
+      "ro"
+    ];
   };
 
   nix.settings = {
@@ -124,8 +130,12 @@ in
     # run kvm_intel with nested=1 and qemu -cpu max exposes VMX — and
     # NixOS's udev default is /dev/kvm 0666, so this is belt-and-braces
     # against that default ever tightening. klangk's jobs never touch
-    # /dev/kvm.
-    extraGroups = [ "kvm" ];
+    # /dev/kvm. The wheel membership (beside the sudo block below)
+    # is what makes the runner user's passwordless sudo apply.
+    extraGroups = [
+      "kvm"
+      "wheel"
+    ];
     # Rootless podman's systemd cgroup manager needs the user session bus
     # (DBUS_SESSION_BUS_ADDRESS below); linger keeps user@<uid> alive.
     linger = true;
@@ -147,7 +157,29 @@ in
     git
     git-lfs
     devenv
+    # Profiling the lanes that run here (#1327: the nested-VM lanes
+    # run several times slower in this VM than on the pool host's
+    # bare metal, and the cause is not yet measured). perf and
+    # trace-cmd read the guest's own kernel; strace and ltrace the
+    # daemons under test.
+    perf
+    trace-cmd
+    strace
+    ltrace
+    sysstat
   ];
+
+  # Passwordless sudo for the runner user. The VM is single-tenant and
+  # disposable (one job per boot, nothing survives it), so the usual
+  # reasons to withhold root do not apply, and root is what profiling
+  # needs: perf_event_paranoid, /proc/sys/vm/drop_caches, tracefs, and
+  # attaching strace to another uid's daemon. Jobs that need it opt in
+  # with `sudo`; the rest are unaffected.
+  security.sudo.enable = true;
+  security.sudo.wheelNeedsPassword = false;
+  # Let unprivileged perf still work when a job forgets sudo; the VM
+  # has no other users to protect.
+  boot.kernel.sysctl."kernel.perf_event_paranoid" = 1;
 
   # Import the host's nix DB so the guest can resolve all host store paths
   # (visible read-only over 9p) without re-downloading or re-evaluating.
@@ -183,7 +215,10 @@ in
   # either way — success or failure — so the pool reaps the VM.
   systemd.services.klangk-jit-runner = {
     description = "klangk JIT ephemeral GitHub Actions runner (one job per boot)";
-    after = [ "network-online.target" "nix-import-host-db.service" ];
+    after = [
+      "network-online.target"
+      "nix-import-host-db.service"
+    ];
     wants = [ "network-online.target" ];
     wantedBy = [ "multi-user.target" ];
 
