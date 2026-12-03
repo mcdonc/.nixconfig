@@ -88,6 +88,7 @@ in
       any-nix-shell
       ansi2html
       asciiquarium
+      backblaze-b2
       banner
       bastet # tetris
       bat
@@ -126,6 +127,7 @@ in
       iperf
       isd
       jq
+      just
       killall
       pkgs-2511.lha # XXX26.05 broken in nixpkgs 26.05 (C compile errors with newer GCC, waiting for https://github.com/NixOS/nixpkgs/pull/516861)
       loccount
@@ -149,7 +151,9 @@ in
       nodejs
       nmap
       openssl
+      opentofu
       openvpn
+      inputs.patchmill.packages.x86_64-linux.patchmill
       pbzip2
       pciutils
       pokete
@@ -176,6 +180,7 @@ in
       wget
       wol
       xz
+      yubikey-manager
       zstd
     ]
     ++ lib.optionals (!config.jawns.isworkstation) [
@@ -207,7 +212,7 @@ in
       pkgs-2511.python311 # XXX26.05 broken in nixpkgs 26.05 (sphinx/docutils crash building docs)
       pkgs-2511.python312 # XXX26.05 broken in nixpkgs 26.05 (same sphinx/docutils doc build crash)
       pypy3
-      python27
+      # python27 # XXX26.11 removed from nixpkgs (Python 2 EOL)
       # obs; plugin wrap retired with obs-backgroundremoval, plain package is
       # fine (overlay in flake.nix adds cudaSupport for NVENC)
       obs-studio
@@ -216,7 +221,7 @@ in
       airspy
       alsa-scarlett-gui
       alsa-utils # aplay
-      antigravity
+      antigravity-ide # XXX26.11 renamed from antigravity
       appimage-run
       ardour
       argyllcms
@@ -249,7 +254,6 @@ in
       gitg
       github-desktop
       gitkraken
-      gittyup
       gnome-boxes
       gnome-disk-utility
       gnome-firmware
@@ -348,6 +352,7 @@ in
       x42-plugins
       xcalib
       xclip # unnamed dep of opencode
+      wl-clipboard # wl-copy/wl-paste, wayland counterpart of xclip
       xdotool
       xev
       xkbcomp

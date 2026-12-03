@@ -2,12 +2,12 @@
   description = "Chris' Jawns";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11"; 
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     nixpkgs-2411.url = "github:NixOS/nixpkgs/nixos-24.11";
     nixpkgs-2511.url = "github:NixOS/nixpkgs/nixos-25.11";
     nixos-hardware.url = "github:NixOS/nixos-hardware";
-    home-manager.url = "github:nix-community/home-manager/release-26.05"; # unstable until release-26.05 branch exists
+    home-manager.url = "github:nix-community/home-manager/release-26.11"; # unstable until release-26.11 branch exists
     # musnix.url = "github:musnix/musnix";
     # musnix.inputs.nixpkgs.follows = "nixpkgs";
     #nixtheplanet.url = "github:matthewcroughan/NixThePlanet";
@@ -34,6 +34,10 @@
     microvm.inputs.nixpkgs.follows = "nixpkgs";
     # nixpkgs-olive.url =
     #   "github:NixOS/nixpkgs/0aca8f43c8dba4a77aa0c16fb0130237c3da514c";
+    patchmill.url = "github:mcdonc/patchmill/i455-run-once-sh";
+    # msks workspace-microvm daemon + host client (hosts/roles/msks.nix).
+    # No nixpkgs follows: the flake's own pin builds the wheel.
+    msks.url = "github:mcdonc/msks";
   };
 
   outputs =
@@ -46,6 +50,19 @@
           # NVENC in OBS: patches the obs-nvenc test executable with the
           # NVIDIA driver runpath so it can dlopen libnvidia-encode
           obs-studio = super.obs-studio.override { cudaSupport = true; };
+
+          # XXX26.11 newer meson removed the build-dir fallback for
+          # install_data sources; upstream's pinned meson.build installs the
+          # *generated* manifest.ttl via a bogus 'build/manifest.ttl' relative
+          # path (nixpkgs unfixed as of d4f25a3e). Install it via
+          # configure_file instead.
+          speech-denoiser = super.speech-denoiser.overrideAttrs (old: {
+            postPatch = (old.postPatch or "") + ''
+              substituteInPlace meson.build \
+                --replace "configuration : manifest_conf)" "configuration : manifest_conf, install : true, install_dir : install_folder)" \
+                --replace "install_data(['build/manifest.ttl', 'lv2ttl/sdenoise.ttl'],install_dir : install_folder)" "install_data(['lv2ttl/sdenoise.ttl'],install_dir : install_folder)"
+            '';
+          });
         }
       );
 
@@ -204,6 +221,10 @@
         }
         {
           hostname = "klangk-jit";
+          system = "x86_64-linux";
+        }
+        {
+          hostname = "klangk-jit-ctr";
           system = "x86_64-linux";
         }
         {

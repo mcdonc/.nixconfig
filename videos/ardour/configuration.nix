@@ -45,7 +45,6 @@
       enable = true;
       support32Bit = true;
     };
-    jack.enable = true;
     pulse.enable = true;
   };
 
@@ -195,6 +194,7 @@
   # List software packages installed in system profile. To search, run:
   # $ nix search wget
   environment.systemPackages = with pkgs; [
+    pipewire.jack # provides `pw-jack`: launch JACK apps with it, e.g. `pw-jack ardour`
     vim_configurable
     wget
     obs-studio

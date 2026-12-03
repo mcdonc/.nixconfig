@@ -30,10 +30,12 @@
     ./roles/mailrelayer.nix
     ./roles/zedalerts.nix
     ./roles/journalwatch.nix
-    ./roles/klangk-jit-pool.nix
-    ./roles/klangk-jit-pool-sudo.nix
+    ./roles/gh-jit-pool.nix
+    ./roles/msks-prefetch.nix
+    ./roles/gh-jit-pool-sudo.nix
     ./roles/nvidiapassthru.nix
     ./roles/dictation.nix
+    ./roles/msks.nix
     #./roles/vllm.nix
 
     ./roles/sudorelax.nix
@@ -43,18 +45,41 @@
     inputs.microvm.nixosModules.host
   ];
 
+  # TEMPORARILY OFF: oauth2-proxy crash-loops while tailscaled is logged
+  # out (keithmoon fell off the tailnet — node key expiry — so MagicDNS
+  # is gone and OIDC discovery of https://keithmoon.tail33f8f4.ts.net
+  # NXDOMAINs at startup). Every `nixos-rebuild switch` reports the
+  # failed unit and exits 4 even though the switch itself applies. The
+  # rest of roles/pocket-id-sso.nix stays in place; nginx's /oauth2/*
+  # locations will 502 and the :9443 gate won't authenticate until this
+  # is reverted. Re-enable after `sudo tailscale login` rejoins the
+  # tailnet: remove this override, `nixos-rebuild switch`, then
+  #   systemctl reset-failed pocket-id-sso-configure oauth2-proxy
+  #   systemctl restart pocket-id-sso-configure oauth2-proxy
+  services.oauth2-proxy.enable = lib.mkForce false;
+  # Drop the unit file entirely too: with enable=false the role's
+  # after/requires fragment would otherwise emit a unit with no ExecStart,
+  # which systemd refuses to load ("bad unit file setting" — and the
+  # switch still tries to start it, keeping the exit-4 alive).
+  systemd.services.oauth2-proxy.enable = false;
+
   system.stateVersion = "24.05";
 
   # Podman: enable the NixOS module (provides policy.json, subuid/subgid, etc.)
   # Storage on ext4 — ZFS lacks idmapped mount support, causing
   # storage-chown-by-maps to hang with --userns=keep-id.
   virtualisation.podman.enable = true;
-  virtualisation.containers.storage.settings = {
-    storage = {
-      driver = "overlay";
-      graphroot = "/steam2/podman/storage";
-      runroot = "/steam2/podman/run";
-    };
+  # XXX26.11 storage.settings split into rootful/rootless (the old unified
+  # option now applies to both and "will likely not work as intended")
+  virtualisation.containers.storage.rootful.settings.storage = {
+    driver = "overlay";
+    graphroot = "/steam2/podman/storage";
+    runroot = "/steam2/podman/run";
+  };
+  virtualisation.containers.storage.rootless.settings.storage = {
+    driver = "overlay";
+    graphroot = "/steam2/podman/storage";
+    runroot = "/steam2/podman/run";
   };
 
   # environment.extraInit =
@@ -154,8 +179,11 @@
   # 20 GiB max ARC cache
   boot.kernelParams = [
     "zfs.zfs_arc_max=21474836480"
-    # required by wayland, see
-    # https://blog.davidedmundson.co.uk/blog/running-kwin-wayland-on-nvidia/
+    # XXX26.11 mandatory now: plasmax11 is gone and Plasma runs Wayland-only,
+    # and kwin_wayland refuses to start on NVIDIA without modesetting (see
+    # https://blog.davidedmundson.co.uk/blog/running-kwin-wayland-on-nvidia/).
+    # Note hardware.nvidia.modesetting.enable = true below sets the same
+    # param via the nvidia module; this explicit line is belt-and-braces.
     "nvidia-drm.modeset=1"
   ];
 
@@ -720,7 +748,7 @@
 
   # klangk CI now runs on the klangk-ci VM (two runners, label "nix"); the
   # host-side runner was retired when the VM proved green. The PAT secret
-  # itself lives in roles/klangk-jit-pool.nix now.
+  # itself lives in roles/gh-jit-pool.nix now.
 
   # Autostart the klangk-ci VM at boot (system-level unit, independent of
   # any login session). The VM closure is resolved at NixOS evaluation time
@@ -728,7 +756,7 @@
   # keithmoon automatically picks up klangk-ci config changes and restarts
   # the VM with the new closure — no manual vmout step needed.
   #
-  # DISABLED since the JIT pool (klangk-jit-pool below) replaced it: the
+  # DISABLED since the JIT pools (gh-jit-pools below) replaced it: the
   # long-lived multi-runner VM's shared state caused every class of e2e
   # flake we chased (stale sessions, leaked podman state, ghost nix DB
   # entries). Keep the unit definition for rollback.
@@ -760,14 +788,45 @@
       };
     };
 
-  # klangk JIT runner pool: polls for queued e2e jobs (label "nix") and
-  # boots one disposable klangk-jit VM per job with a just-in-time runner
-  # token. Replaces the long-lived klangk-ci VM above. The pool service
-  # and the PAT secret are defined in roles/klangk-jit-pool.nix;
-  # thinknix52 runs the same role with two laptop-sized klangk-jit52 VMs.
-  services.klangk-jit-pool = {
-    enable = true;
-    maxVms = 5;
+  # GitHub Actions JIT runner pools (roles/gh-jit-pool.nix): each named
+  # instance polls one repo's queued jobs (label "nix") and boots one
+  # disposable klangk-jit VM per job with a just-in-time runner token —
+  # the same closure for both repos; only the queue differs. Replaces the
+  # long-lived klangk-ci VM above. thinknix52 runs the same role (disabled)
+  # with laptop-sized klangk-jit52 VMs.
+  services.gh-jit-pools = {
+    klangk = {
+      enable = true;
+      repo = "mcdonc/klangk";
+      maxVms = 5;
+      tokenSecret = "github-runner-klangk";
+    };
+
+    # msks (github:mcdonc/msks): same disposable klangk-jit VMs, the
+    # mcdonc/msks job queue. The pool's runner VM already carries the
+    # msks lanes' needs: the devenv toolchain, and nested KVM (the ci
+    # user rides the kvm group, keithmoon has kvm_intel nested=1) for
+    # the real-VM smoke/host-check lanes. To turn it on: create a
+    # fine-grained PAT scoped to this one repo with repository
+    # permissions Administration (read and write — mints jitconfig,
+    # deletes runners) and Actions (read-only — polls the queued-jobs
+    # queue), then
+    #   agenix -e secrets/github-runner-msks.age
+    # (the secrets.nix entry already exists), flip enable to true, and
+    # `nixos-rebuild switch`. Jobs opt in from the repo with
+    # `runs-on: nix` (smoke-debian.yml already carries the opt-in).
+    msks = {
+      enable = true;
+      repo = "mcdonc/msks";
+      maxVms = 3;
+      tokenSecret = "github-runner-msks";
+      # #1329: the container runner — jobs run at the host's own KVM
+      # level, so the nested-VM lanes (nixos-host) run at their
+      # bare-metal speed (#1327 measured 4.5x for the VM posture).
+      # kernel-level isolation is not needed for these lanes; the
+      # klangk pool above stays on the VM.
+      runnerKind = "container";
+    };
   };
 
   services.strata.enable = false;
@@ -780,24 +839,26 @@
   # a throwaway test; for anything real use basicAuthFile with an agenix
   # secret instead.
   services.nginx.virtualHosts."protected-test" = {
-    listen = [ { addr = "0.0.0.0"; port = 8090; } ];
-    root = "${
-      pkgs.writeTextDir "index.html" ''
-        <!doctype html>
-        <html>
-          <head><title>protected test page</title></head>
-          <body>
-            <h1>It worked.</h1>
-            <p>If you can read this, basic auth on :8090 is doing its job.</p>
-          </body>
-        </html>
-      ''
-    }";
+    listen = [
+      {
+        addr = "0.0.0.0";
+        port = 8090;
+      }
+    ];
+    root = "${pkgs.writeTextDir "index.html" ''
+      <!doctype html>
+      <html>
+        <head><title>protected test page</title></head>
+        <body>
+          <h1>It worked.</h1>
+          <p>If you can read this, basic auth on :8090 is doing its job.</p>
+        </body>
+      </html>
+    ''}";
     # NB: the module's basicAuth option treats values as plaintext (it
     # prefixes them with {PLAIN} in the generated htpasswd), so to keep a
     # crypt-hashed entry we write the htpasswd ourselves via basicAuthFile.
-    basicAuthFile = pkgs.writeText "protected-test.htpasswd"
-      "test:$apr1$4zokz5xU$RvgmtPdcxIDAM8Iw96Gn1.";
+    basicAuthFile = pkgs.writeText "protected-test.htpasswd" "test:$apr1$4zokz5xU$RvgmtPdcxIDAM8Iw96Gn1.";
   };
 
   environment.etc."security/limits.conf".text = ''

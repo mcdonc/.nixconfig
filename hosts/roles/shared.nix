@@ -20,7 +20,10 @@
     settings = {
       tarball-ttl = 300;
       auto-optimise-store = true;
-      experimental-features = "nix-command flakes";
+      experimental-features = [
+        "nix-command"
+        "flakes"
+      ]; # XXX26.11 list type enforced (string no longer coerced)
       max-jobs = "auto";
       cores = 0; # 0 = use all available cores
       trusted-users = [
@@ -76,6 +79,18 @@
       "ssh-rsa"
     ];
     startAgent = true; # starts a systemd user service
+  };
+
+  # reload the default ssh identities (~/.ssh/id_rsa, id_ecdsa,
+  # id_ed25519) whenever the agent starts, so a rebuild that
+  # restarts ssh-agent.service mid-session cannot leave the
+  # keyring empty (the login autostart only runs once per
+  # session); the leading dash tolerates a failed prompt at
+  # pre-graphical login, where ksshaskpass has no display yet
+  systemd.user.services.ssh-agent = {
+    serviceConfig.ExecStartPost = [
+      "-${pkgs.openssh}/bin/ssh-add -q"
+    ];
   };
 
   services.openssh = {

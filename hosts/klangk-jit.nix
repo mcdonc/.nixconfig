@@ -1,14 +1,17 @@
 # NixOS VM "klangk-jit" — disposable per-job GitHub Actions runner.
 #
-# The klangk-jit-pool service on keithmoon boots one fresh copy of this VM
-# for every queued e2e job (label "nix"): it passes a just-in-time runner
-# token via qemu fw_cfg (opt/klangk/jitconfig, a host-side file the pool
-# rewrites under a start lock), boots with a brand-new sparse qcow2 rootfs
-# (the nix store arrives read-only over 9p from the host, with a writable
-# overlay on the fresh rootfs), the runner below executes exactly one job
-# (ephemeral JIT registration), and the VM powers off. No state survives a
-# job — stale sessions, leaked podman state, and ghost nix DB entries are
-# structurally impossible.
+# A gh-jit-pool-* service (roles/gh-jit-pool.nix) on the pool host boots
+# one fresh copy of this VM for every queued job carrying the pool's
+# label ("nix"): the pool passes a just-in-time runner token via the 9p
+# xchg share (/tmp/xchg/jitconfig inside the guest, written into the
+# per-job TMPDIR before boot), boots with a brand-new sparse qcow2
+# rootfs (the nix store arrives read-only from the host, with a
+# writable overlay on the fresh rootfs), the runner below executes
+# exactly one job (ephemeral JIT registration — whatever repo minted
+# the token), and the VM powers off. No state survives a job — stale
+# sessions, leaked podman state, and ghost nix DB entries are
+# structurally impossible. The VM itself is repo-agnostic: klangk's
+# e2e jobs and msks's real-VM lanes run on the same closure.
 #
 # There is no services.github-runners instance here: registration happens
 # per job through the JIT config handed in by the pool.
@@ -90,13 +93,19 @@ in
   # Share the host's nix tarball cache read-only so the guest doesn't
   # re-download nixpkgs/devenv/git-hooks archives (~25s saved per job).
   virtualisation.qemu.options = [
-    "-virtfs" "local,path=/home/chrism/.cache/nix/tarball-cache-v2,security_model=none,mount_tag=nix-tarball-cache,readonly=on"
+    "-virtfs"
+    "local,path=/home/chrism/.cache/nix/tarball-cache-v2,security_model=none,mount_tag=nix-tarball-cache,readonly=on"
   ];
 
   fileSystems."/home/${runnerUser}/.cache/nix/tarball-cache-v2" = {
     device = "nix-tarball-cache";
     fsType = "9p";
-    options = [ "trans=virtio" "version=9p2000.L" "cache=loose" "ro" ];
+    options = [
+      "trans=virtio"
+      "version=9p2000.L"
+      "cache=loose"
+      "ro"
+    ];
   };
 
   nix.settings = {
@@ -115,6 +124,18 @@ in
     group = runnerUser;
     createHome = true;
     uid = runnerUid;
+    # kvm: lanes that boot real microvms inside this VM (msks's smoke/
+    # host-check suites run cloud-hypervisor on /dev/kvm) need KVM access
+    # for the unprivileged runner. That is nested KVM — the pool hosts
+    # run kvm_intel with nested=1 and qemu -cpu max exposes VMX — and
+    # NixOS's udev default is /dev/kvm 0666, so this is belt-and-braces
+    # against that default ever tightening. klangk's jobs never touch
+    # /dev/kvm. The wheel membership (beside the sudo block below)
+    # is what makes the runner user's passwordless sudo apply.
+    extraGroups = [
+      "kvm"
+      "wheel"
+    ];
     # Rootless podman's systemd cgroup manager needs the user session bus
     # (DBUS_SESSION_BUS_ADDRESS below); linger keeps user@<uid> alive.
     linger = true;
@@ -136,7 +157,29 @@ in
     git
     git-lfs
     devenv
+    # Profiling the lanes that run here (#1327: the nested-VM lanes
+    # run several times slower in this VM than on the pool host's
+    # bare metal, and the cause is not yet measured). perf and
+    # trace-cmd read the guest's own kernel; strace and ltrace the
+    # daemons under test.
+    perf
+    trace-cmd
+    strace
+    ltrace
+    sysstat
   ];
+
+  # Passwordless sudo for the runner user. The VM is single-tenant and
+  # disposable (one job per boot, nothing survives it), so the usual
+  # reasons to withhold root do not apply, and root is what profiling
+  # needs: perf_event_paranoid, /proc/sys/vm/drop_caches, tracefs, and
+  # attaching strace to another uid's daemon. Jobs that need it opt in
+  # with `sudo`; the rest are unaffected.
+  security.sudo.enable = true;
+  security.sudo.wheelNeedsPassword = false;
+  # Let unprivileged perf still work when a job forgets sudo; the VM
+  # has no other users to protect.
+  boot.kernel.sysctl."kernel.perf_event_paranoid" = 1;
 
   # Import the host's nix DB so the guest can resolve all host store paths
   # (visible read-only over 9p) without re-downloading or re-evaluating.
@@ -172,7 +215,10 @@ in
   # either way — success or failure — so the pool reaps the VM.
   systemd.services.klangk-jit-runner = {
     description = "klangk JIT ephemeral GitHub Actions runner (one job per boot)";
-    after = [ "network-online.target" "nix-import-host-db.service" ];
+    after = [
+      "network-online.target"
+      "nix-import-host-db.service"
+    ];
     wants = [ "network-online.target" ];
     wantedBy = [ "multi-user.target" ];
 
@@ -199,7 +245,8 @@ in
       WorkingDirectory = "/home/${runnerUser}";
       # Service stdout/stderr → serial console: systemd opens ttyS0 as root
       # before dropping privileges, so the ci user's output reaches the
-      # pool's qemu console log.
+      # pool's qemu console log. ExecStopPost also dumps the journal to
+      # /tmp/xchg/journal.log, which survives the VM.
       StandardOutput = "tty";
       StandardError = "tty";
       TTYPath = "/dev/ttyS0";

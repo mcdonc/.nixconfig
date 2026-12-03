@@ -76,6 +76,10 @@
 
   programs.dconf.enable = true;
 
+  # 1Password GUI via module (system-wide install + polkit auth integration);
+  # replaces the bare home.packages entry
+  programs._1password-gui.enable = true;
+
   services.locate.enable = false;
 
   # wireshark without sudo; note that still necessary to add
@@ -111,10 +115,19 @@
   # desktop stuff
   services.xserver.enable = true;
   services.displayManager.sddm.enable = true;
-  services.displayManager.defaultSession = "plasmax11"; # "plasma";
+  services.displayManager.defaultSession = "plasma"; # XXX26.11 plasmax11 session removed upstream; Wayland is the only Plasma session now
   services.desktopManager.plasma6.enable = true;
+  # XXX26.11 kwin direct scanout black-screens fullscreen games (Halo
+  # Infinite/Proton) on NVIDIA under Wayland; disable it session-wide until
+  # kwin fixes the bug (test by removing this after Plasma updates).
+  environment.sessionVariables.KWIN_DRM_NO_DIRECT_SCANOUT = "1";
   services.xserver.displayManager.sessionCommands =
     let
+      # XXX26.11 xmodmap is X-only and does nothing under the Wayland-only
+      # Plasma session. Replace with keyd (evdev-level, works under Wayland,
+      # X11 and the console): right-ctrl/right-alt overload layers mapping
+      # arrows -> Home/End/PgUp/PgDn and PgUp/PgDn -> Home/End, keeping the
+      # same chords below. Do this when switching keithmoon to 26.11.
       modmap = pkgs.writeText "modmap" ''
         ! disable middle click
         ! pointer = 1 0 3 4 5
@@ -162,11 +175,20 @@
       enable = true;
       support32Bit = true;
     };
-    jack.enable = true;
     pulse.enable = true;
   };
 
+  # `services.pipewire.jack.enable` is deprecated (it polluted the whole
+  # session with a global LD_LIBRARY_PATH). JACK clients (ardour, guitarix,
+  # hydrogen, xruncounter, jack-example-tools, qjackctl) must now be launched
+  # with the `pw-jack` wrapper instead, e.g. `pw-jack ardour`.
+  environment.systemPackages = [ pkgs.pipewire.jack ];
+
   services.mullvad-vpn.enable = true;
-  services.mullvad-vpn.package = pkgs.mullvad-vpn;
+  # XXX26.11 package split: pkgs.mullvad-vpn no longer contains the daemon;
+  # unset package lets the module use the daemon-only default (GUI client is
+  # still installed via systemPackages)
+
+  programs.yubikey-manager.enable = true;
 
 }

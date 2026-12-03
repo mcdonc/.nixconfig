@@ -23,7 +23,7 @@
     ./roles/pocket-id.nix
     ./roles/pocket-id-sso.nix
     ./roles/nvidiapassthru.nix
-    ./roles/klangk-jit-pool.nix
+    ./roles/gh-jit-pool.nix
     ./roles/sudorelax.nix
     #./roles/nix-serve-client.nix
     #./roles/rc505
@@ -57,14 +57,18 @@
   # queue with keithmoon's pool. Two concurrent laptop-sized VMs
   # (klangk-jit52); the pool's own runner prefix keeps the two hosts from
   # pruning each other's registrations, and idle losers of the boot race
-  # are killed after 10 minutes (see scripts/klangk-jit-pool.sh).
+  # are killed after 10 minutes (see scripts/gh-jit-pool.sh).
   # Disabled: prevent this host's GitHub runners from starting. Set back
-  # to true (and `systemctl start klangk-jit-pool`) to rejoin the queue.
-  services.klangk-jit-pool = {
+  # to true (and `systemctl start gh-jit-pool-klangk`) to rejoin the
+  # queue. An msks instance would slot in beside this one the same way
+  # (roles/gh-jit-pool.nix takes any number of per-repo pools).
+  services.gh-jit-pools.klangk = {
     enable = false;
+    repo = "mcdonc/klangk";
     maxVms = 2;
     vmHost = "klangk-jit52";
     runnerNamePrefix = "jit-thinknix52";
+    tokenSecret = "github-runner-klangk";
   };
 
   # silence ACPI "errors" at boot shown before NixOS stage 1 output (default

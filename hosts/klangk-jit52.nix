@@ -1,6 +1,6 @@
 # NixOS VM "klangk-jit52" — laptop-sized klangk-jit variant.
 #
-# thinknix52's JIT pool (roles/klangk-jit-pool.nix) boots one fresh copy
+# thinknix52's JIT pool (roles/gh-jit-pool.nix) boots one fresh copy
 # of this VM per queued e2e job, exactly like keithmoon's pool does with
 # klangk-jit — but sized for a ThinkPad P52 host (6c/12t) that also runs
 # a desktop: fewer cores and less RAM per VM. Everything else (one-shot
