@@ -47,6 +47,12 @@
     # 2. Or import from the published channel: run `msks`, press `i` on the
     #    workspace list, and pick a row from the images page.
 
+    # Host shares: the roots a workspace's host-path mounts may
+    # resolve under (docs/config.md, `mount_host_roots`). Unset allows
+    # nothing; the databricks workspace's import (#1333) carries a
+    # /mnt/sixfeetup share backed by this path.
+    settings.mount_host_roots = [ "/home/chrism/projects" ];
+
     # The workspace LLM proxy (#259): passthrough mode — every model
     # request a workspace makes rides this entry to the z.ai API. The
     # generated msksd.yaml lands in the store world-readable, so the key
