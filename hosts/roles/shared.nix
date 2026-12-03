@@ -81,6 +81,18 @@
     startAgent = true; # starts a systemd user service
   };
 
+  # reload the default ssh identities (~/.ssh/id_rsa, id_ecdsa,
+  # id_ed25519) whenever the agent starts, so a rebuild that
+  # restarts ssh-agent.service mid-session cannot leave the
+  # keyring empty (the login autostart only runs once per
+  # session); the leading dash tolerates a failed prompt at
+  # pre-graphical login, where ksshaskpass has no display yet
+  systemd.user.services.ssh-agent = {
+    serviceConfig.ExecStartPost = [
+      "-${pkgs.openssh}/bin/ssh-add -q"
+    ];
+  };
+
   services.openssh = {
     enable = true;
     settings = {
