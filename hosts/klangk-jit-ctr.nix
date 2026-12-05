@@ -31,8 +31,12 @@
 # The container shares the host's kernel and network namespace. The
 # isolation story is the nspawn boundary plus the disposable root,
 # not a separate kernel: keep the VM pool (klangk-jit) for jobs that
-# need that boundary. Rootless podman is NOT set up here — the msks
-# lanes never touch it; klangk's e2e jobs stay on the VM pool.
+# need that boundary. It also shares the host's uid space (the nspawn
+# launch sets no --private-users), which is why the build users are
+# pinned to their own uid band below (#7) — a shared nixbld uid is
+# what let host-side build sweeps kill the container's builders.
+# Rootless podman is NOT set up here — the msks lanes never touch it;
+# klangk's e2e jobs stay on the VM pool.
 {
   lib,
   pkgs,
@@ -67,6 +71,51 @@ in
     ln -s ${config.system.build.toplevel}/init sbin/init
     cp ${config.system.build.toplevel}/etc/os-release etc/os-release
   '';
+
+  # #7: keep this container's nixbld users off the host's band.
+  #
+  # The nspawn launch sets no --private-users, so the container's
+  # uids are the host's — and nixpkgs gives both sides' nixbld users
+  # the same 30001+ ids (nixos' config/nix.nix builds its build users
+  # from the ids table's nixbld entries). When any HOST-side nix build
+  # finishes a derivation, the daemon's killUser helper (setuid to
+  # that build user) sweeps the uid's leftover processes with
+  # kill(-1, SIGKILL); kill(-1) from a host process reaches every
+  # process the uid may signal, in the host's pid namespace and its
+  # descendants — this container is one, so a host build finishing
+  # SIGKILLs the container's live builder mid-job (msks's "builder
+  # failed due to signal 9" lane failures; the bpftrace trap
+  # evidence is in the issue). Moving THIS side is the cheap fix: the
+  # rootfs is rebuilt per job, nothing persists across jobs, and
+  # nothing crosses the boundary by build-user identity — host store
+  # paths are root:root, and the store overlay + per-job nix state
+  # are pool-created root-owned dirs. 61000+ is the free gap between
+  # the host's nixbld band (30000-31000, nixpkgs' ids table) and
+  # systemd's DynamicUser range (61184-65519, systemd.exec(5)); it
+  # stays disjoint for any nrBuildUsers below 184. The gid moves
+  # too: same ids-table entry point, and nothing inside depends on
+  # the host's build group. mkForce because ids.nix assigns these
+  # keys itself.
+  ids.uids.nixbld = lib.mkForce 61000;
+  ids.gids.nixbld = lib.mkForce 61000;
+
+  assertions = [
+    {
+      # #7: the invariant the ids override above buys — the
+      # container's build users must never land back in the host's
+      # nixbld band (30000-31000: a shared uid is what let host-side
+      # sweeps kill the builders) or in systemd's DynamicUser range
+      # (61184-65519: this container's own sweeps must not be able to
+      # hit a dynamic-uid service). nixbld1 is absent only when
+      # auto-allocate-uids is on, which has no band to pin.
+      assertion =
+        let
+          uid = config.users.users.nixbld1.uid or 0;
+        in
+        uid == 0 || ((uid < 30001 || uid > 31000) && (uid < 61184 || uid > 65519));
+      message = "klangk-jit-ctr: nixbld1 uid ${toString (config.users.users.nixbld1.uid or 0)} is inside the host's nixbld band (30000-31000) or systemd's DynamicUser range (61184-65519); the pool container needs its own disjoint build-user band (issue #7).";
+    }
+  ];
 
   nix.settings = {
     experimental-features = [
