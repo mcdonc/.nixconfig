@@ -47,7 +47,17 @@
 let
   runnerUser = "ci";
   runnerUid = 1101;
+  # NB (#7 geometry): this uid is fixed and sits in the host's
+  # regular-user band (1000-29999); keithmoon has no user there and
+  # nix's killUser sweeps only ever target build users, but a future
+  # host account at 1101 would share identity with the runner the
+  # same way the nixbld band used to — keep host users clear of it.
   runnerUidStr = toString runnerUid;
+  # #7: the container's build-user band, for the disjointness
+  # assertion below.
+  nrBuildUsers = config.nix.nrBuildUsers;
+  bandFirst = config.users.users.nixbld1.uid or 0;
+  bandLast = config.users.users."nixbld${toString nrBuildUsers}".uid or 0;
 in
 {
   boot.isContainer = true;
@@ -91,29 +101,39 @@ in
   # paths are root:root, and the store overlay + per-job nix state
   # are pool-created root-owned dirs. 61000+ is the free gap between
   # the host's nixbld band (30000-31000, nixpkgs' ids table) and
-  # systemd's DynamicUser range (61184-65519, systemd.exec(5)); it
-  # stays disjoint for any nrBuildUsers below 184. The gid moves
-  # too: same ids-table entry point, and nothing inside depends on
-  # the host's build group. mkForce because ids.nix assigns these
-  # keys itself.
+  # systemd's DynamicUser range (61184-65519, systemd.exec(5)).
+  # The gid moves too: same ids-table entry point. One wrinkle it
+  # does NOT change: nixpkgs' stage-2-init.sh hardcodes
+  # `chown 0:30000; chmod 1775` on /nix/store before users exist, so
+  # every boot leaves the container's store bind (the overlay root,
+  # host-visible as the job's store dir) owned by the HOST's nixbld
+  # gid; the daemon doesn't correct it, nothing inside resolves gid
+  # 30000 anymore, and builds don't depend on the store dir's group
+  # (verified both ways: builds succeed with the dir at root:root
+  # 755 and at root:30000 1775). The host-visible exposure that
+  # leaves — host build users can group-write the job's store-dir
+  # root — predates this change and is identical on both bands.
+  # mkForce because ids.nix assigns these keys itself.
   ids.uids.nixbld = lib.mkForce 61000;
   ids.gids.nixbld = lib.mkForce 61000;
 
   assertions = [
     {
       # #7: the invariant the ids override above buys — the
-      # container's build users must never land back in the host's
-      # nixbld band (30000-31000: a shared uid is what let host-side
-      # sweeps kill the builders) or in systemd's DynamicUser range
-      # (61184-65519: this container's own sweeps must not be able to
-      # hit a dynamic-uid service). nixbld1 is absent only when
-      # auto-allocate-uids is on, which has no band to pin.
+      # container's build-user band [nixbld1, nixbld<nrBuildUsers>]
+      # must never intersect the host's nixbld band (30001-31000: a
+      # shared uid is what let host-side sweeps kill the builders) or
+      # systemd's DynamicUser range (61184-65519: this container's
+      # own sweeps must not be able to hit a dynamic-uid service).
+      # The band's END is checked, not just its head: a bumped
+      # nrBuildUsers that pushes the last user into a forbidden range
+      # fails here instead of silently re-opening #7. No build users
+      # at all (auto-allocate-uids, or nrBuildUsers 0) passes
+      # vacuously.
       assertion =
-        let
-          uid = config.users.users.nixbld1.uid or 0;
-        in
-        uid == 0 || ((uid < 30001 || uid > 31000) && (uid < 61184 || uid > 65519));
-      message = "klangk-jit-ctr: nixbld1 uid ${toString (config.users.users.nixbld1.uid or 0)} is inside the host's nixbld band (30000-31000) or systemd's DynamicUser range (61184-65519); the pool container needs its own disjoint build-user band (issue #7).";
+        bandFirst == 0
+        || ((bandLast < 30001 || bandFirst > 31000) && (bandLast < 61184 || bandFirst > 65519));
+      message = "klangk-jit-ctr: the container's nixbld uid band (${toString bandFirst}..${toString bandLast}) intersects the host's nixbld band (30001-31000) or systemd's DynamicUser range (61184-65519); the pool container needs its own disjoint build-user band (issue #7).";
     }
   ];
 
