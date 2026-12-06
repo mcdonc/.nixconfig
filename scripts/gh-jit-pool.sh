@@ -65,11 +65,30 @@ active_count() {
   find "$RUN/active" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l
 }
 
-# Count queued jobs with our label across all queued workflow runs.
+# Count queued jobs with our label across the repo's active runs.
+# The runs list is fetched UNFILTERED (newest first) and completed runs
+# are dropped locally: GitHub's ?status= filters read from a search
+# index that can drop a mixed-state run entirely — one completed job
+# plus one still queued — leaving this pool blind to exactly the job
+# that needs a runner (observed live: the run answered "queued" on its
+# own endpoint and appeared in the unfiltered list, but no filtered
+# page — queued, in_progress, completed — carried it, so no runner
+# ever booted and the job sat queued forever). API errors are logged,
+# not swallowed: a dead PAT must be visible in the journal, not read
+# as an empty queue.
 queued_job_count() {
-  local count=0 run_ids run_id jobs_json n
-  run_ids=$(api GET "actions/runs?status=queued&per_page=30" |
-    jq -r '.workflow_runs[]?.id' 2>/dev/null) || { echo 0; return; }
+  local count=0 runs_json run_ids run_id jobs_json n
+  runs_json=$(api GET "actions/runs?per_page=30") || { echo 0; return; }
+  if echo "$runs_json" | jq -e '.message' >/dev/null 2>&1; then
+    echo "pool: runs list unusable: $(echo "$runs_json" | head -c 200)" >&2
+    echo 0
+    return
+  fi
+  # Non-completed runs, newest first, at most 10: a push creates its
+  # workflow runs as one batch at the head of the list, and anything
+  # older that is still active rarely demands a runner from this pool.
+  run_ids=$(echo "$runs_json" |
+    jq -r '[.workflow_runs[]? | select(.status != "completed")][0:10] | .[].id' 2>/dev/null) || { echo 0; return; }
   for run_id in $run_ids; do
     jobs_json=$(api GET "actions/runs/$run_id/jobs") || continue
     n=$(echo "$jobs_json" |
