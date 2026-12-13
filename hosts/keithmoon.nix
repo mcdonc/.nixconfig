@@ -36,6 +36,7 @@
     ./roles/nvidiapassthru.nix
     ./roles/dictation.nix
     ./roles/msks.nix
+    ./roles/llamacpp.nix
     #./roles/vllm.nix
 
     ./roles/sudorelax.nix
@@ -92,8 +93,8 @@
 
   services.tailscale.enable = true;
 
-  services.ollama.host = "0.0.0.0";
-  services.open-webui.host = "0.0.0.0";
+  # services.ollama.host = "0.0.0.0";
+  # services.open-webui.host = "0.0.0.0";
 
   services.idracfanctl.enable = true;
   services.idracfanctl.fan-percent-min = 15;
