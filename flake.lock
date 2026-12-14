@@ -188,11 +188,11 @@
         "nixpkgs": "nixpkgs_3"
       },
       "locked": {
-        "lastModified": 1797066073,
-        "narHash": "sha256-rJgQX9FbbRjLWqzKd7Q0HUfPsc3zJ8JgaoJ+ib0cHo0=",
+        "lastModified": 1797222778,
+        "narHash": "sha256-H5jnlhh22jC0B+2YMkJGQsBTve1fa2rkWyLMTBs1ePo=",
         "owner": "mcdonc",
         "repo": "msks",
-        "rev": "49528345437225f0bccd23884b0dc04f489660c6",
+        "rev": "91299e60dbfffff7ae034a50b2fd51a12d72feec",
         "type": "github"
       },
       "original": {
