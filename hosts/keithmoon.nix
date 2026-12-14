@@ -831,6 +831,7 @@
   };
 
   services.strata.enable = false;
+  services.llamacpp.enable = false;
 
   # --- TEST: password-protected page on :8090 ------------------------------
   # Standalone nginx vhost gated by HTTP basic auth, for testing auth

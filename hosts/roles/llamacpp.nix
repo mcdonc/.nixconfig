@@ -1,4 +1,4 @@
-{ lib, pkgs, pkgs-unstable, ... }:
+{ config, lib, pkgs, pkgs-unstable, ... }:
 
 # llama.cpp server (llama-server) serving GLM-4.7-Flash, CUDA build with
 # hybrid GPU/CPU MoE offload (attention + KV on the RTX 3060 12GB, most
@@ -66,6 +66,11 @@ let
   port = 8081;
 in
 {
+  options.services.llamacpp = {
+    enable = lib.mkEnableOption "llama.cpp server (GLM-4.7-Flash, llama-server) on 0.0.0.0:8081";
+  };
+
+  config = lib.mkIf config.services.llamacpp.enable {
   # cached CUDA builds of llama-cpp et al (avoids long local nvcc compiles)
   nix.settings = {
     extra-substituters = [ "https://cuda-maintainers.cachix.org" ];
@@ -114,5 +119,6 @@ in
       # CUDA needs writable+executable memory (JIT/PTX)
       MemoryDenyWriteExecute = false;
     };
+  };
   };
 }
