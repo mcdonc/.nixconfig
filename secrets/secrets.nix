@@ -344,4 +344,9 @@ in
   "klangk-ci-host-key.age".publicKeys = [
     chrism
   ];
+  "msks-apt-signing-key.age".publicKeys = [
+    chrism
+    keithmoon
+    thinknix52
+  ];
 }
