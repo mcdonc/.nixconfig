@@ -98,6 +98,12 @@
   #   set ttymouse=
   # '';
 
+  # programs.fuse became opt-in in NixOS 26.11. appimage-run (the binfmt
+  # interpreter below) mounts its squashfs through fusermount3, so declare
+  # the dependency here instead of relying on plasma6/xdg-portal turning it
+  # on as a side effect of the desktop role.
+  programs.fuse.enable = true;
+
   # run appimages directly (see https://nixos.wiki/wiki/Appimage)
   boot.binfmt = {
     registrations.appimage = {

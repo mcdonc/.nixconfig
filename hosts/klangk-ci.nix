@@ -129,6 +129,12 @@ in
   virtualisation.cores = 48;
   virtualisation.graphics = false;
   virtualisation.writableStoreUseTmpfs = false;
+
+  # The runner services shim fusermount3 out of /run/wrappers/bin (see the
+  # setuid-wrappers-shims in mkRunner). programs.fuse became opt-in in
+  # NixOS 26.11, and this headless VM has no desktop module that turns it
+  # on, so declare it here to keep the shims pointing at a real wrapper.
+  programs.fuse.enable = true;
   virtualisation.forwardPorts = [
     {
       from = "host";

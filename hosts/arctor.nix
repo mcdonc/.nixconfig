@@ -10,7 +10,7 @@
   imports = [
     "${inputs.nixpkgs}/nixos/modules/virtualisation/digital-ocean-config.nix"
     inputs.nixos-generators.nixosModules.all-formats
-    inputs.mailserver.nixosModule
+    inputs.mailserver.nixosModules.default
     ../users/chrism
     ../users/tseaver
     ./roles/minimal.nix
@@ -32,6 +32,9 @@
   # Allow Docker containers to reach Klangk nginx (bridge endpoint)
   networking.firewall.interfaces.docker0.allowedTCPPorts = [ 8995 ];
   networking.firewall.logRefusedConnections = false;
+  # NixOS 26.11 changed the checkReversePath default to "loose"; pin the
+  # stricter filtering this public-facing host ran before the upgrade.
+  networking.firewall.checkReversePath = "strict";
 
   services.fail2ban.enable = true;
   services.fail2ban.maxretry = 5;
@@ -276,6 +279,10 @@
   users.users.nginx.extraGroups = [ "acme" ];
   users.users.chrism.extraGroups = [ "postdrop" ];  # for sendmail maildrop queue (klangk email verification)
 
+  # nixos-mailserver's 26.11 branch asserts a caching, DNSSEC-validating
+  # local resolver; unbound is one of the options it recommends.
+  services.unbound.enable = true;
+
   mailserver =
     let
       passfile = config.age.secrets."chris-mail-password-bcrypt".path;
@@ -286,10 +293,14 @@
       openFirewall = true;
       fqdn = "arctor.repoze.org";
       domains = [ "repoze.org" ];
-      enableImap = false;
-      enableImapSsl = false;
-      enableSubmission = true;
-      enableSubmissionSsl = true;
+      # 26.11 branch: the flat enable* toggles became mailserver.listeners.*
+      # (imap=143/StartTLS, imaps=993, submission=587, submissions=465).
+      listeners = {
+        imap.enable = false;
+        imaps.enable = false;
+        submission.enable = true;
+        submissions.enable = true;
+      };
 
       # To create the password hashes, use
       # nix-shell -p mkpasswd --run 'mkpasswd -sm bcrypt'
