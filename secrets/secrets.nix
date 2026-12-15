@@ -349,4 +349,9 @@ in
     keithmoon
     thinknix52
   ];
+  "c7n-databricks-token.age".publicKeys = [
+    chrism
+    keithmoon
+    thinknix52
+  ];
 }
