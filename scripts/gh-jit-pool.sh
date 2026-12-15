@@ -50,7 +50,19 @@ chown chrism:users /home/chrism/.cache/nix/tarball-cache-v2 2>/dev/null || true
 api() {
   local method=$1 path=$2 body=${3:-}
   local args=(
-    -sS --max-time 30 --retry 2
+    # --fail keeps a transient 5xx body out of the captured
+    # stdout: without it, curl --retry streams the failed
+    # attempt's (valid JSON) error body before the retry's body,
+    # the two documents concatenate, and jq answers one number
+    # per document — the two-line value then kills the pool's
+    # arithmetic (observed 2026-12-10 and 2026-12-15: the service
+    # died, systemd tore the pool cgroup down with the live
+    # runner, and the in-flight job ended "runner received a
+    # shutdown signal"). With --fail a failed HTTP exchange
+    # exits 22 with no body, every api() caller already carries
+    # its failure arm, and curl's own stderr line lands in the
+    # journal.
+    -sS --max-time 30 --retry 2 --fail
     -X "$method"
     -H "Authorization: Bearer $(cat "$TOKEN_FILE")"
     -H "Accept: application/vnd.github+json"
@@ -93,6 +105,10 @@ queued_job_count() {
     jobs_json=$(api GET "actions/runs/$run_id/jobs") || continue
     n=$(echo "$jobs_json" |
       jq '[.jobs[]? | select(.status == "queued") | select((.labels | index("'"$LABEL"'")) != null)] | length' 2>/dev/null) || continue
+    # The belt beside --fail's suspenders: a multi-document body
+    # (any future concatenation) reaches arithmetic never — a
+    # non-integer n skips the run, the poll stays whole.
+    [[ "$n" =~ ^[0-9]+$ ]] || continue
     count=$((count + n))
   done
   echo "$count"
