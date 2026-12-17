@@ -191,6 +191,11 @@ in
     thinknix50
     lock802
   ];
+  "infershare-cachix-authtoken.age".publicKeys = [
+    chrism
+    keithmoon
+    thinknix52
+  ];
   "enfold-ngpt.age".publicKeys = [
     chrism
     tseaver
@@ -335,6 +340,11 @@ in
     klangk-ci-bootstrap
   ];
   "github-runner-msks.age".publicKeys = [
+    chrism
+    keithmoon
+    thinknix52
+  ];
+  "guild-engine-pem.age".publicKeys = [
     chrism
     keithmoon
     thinknix52
