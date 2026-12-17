@@ -67,6 +67,29 @@
                 --replace "install_data(['build/manifest.ttl', 'lv2ttl/sdenoise.ttl'],install_dir : install_folder)" "install_data(['lv2ttl/sdenoise.ttl'],install_dir : install_folder)"
             '';
           });
+
+          # XXX26.11 python3xxPackages.lgpio fails to build: lgpio's SWIG
+          # interface (PY_LGPIO/lgpio.i) uses the Python 2 C API
+          # (PyInt_*/PyString_*). Older SWIG emitted py2->py3 compat
+          # defines into the generated wrapper; swig 4.5.1 in 26.11
+          # doesn't, and GCC 16 makes the implicit function declarations
+          # and int-to-pointer conversions hard errors (nixpkgs unfixed
+          # as of 26.11.20261213.93e159b, affects the doorserver
+          # breakonthru pyenv). Rewrite the typemaps to the Python 3 C
+          # API before swig regenerates lgpio_wrap.c.
+          pythonPackagesExtensions = super.pythonPackagesExtensions ++ [
+            (py-final: py-prev: {
+              lgpio = py-prev.lgpio.overrideAttrs (old: {
+                postPatch = (old.postPatch or "") + ''
+                  substituteInPlace PY_LGPIO/lgpio.i \
+                    --replace-fail PyInt_Check PyLong_Check \
+                    --replace-fail PyInt_AsLong PyLong_AsLong \
+                    --replace-fail PyInt_FromLong PyLong_FromLong \
+                    --replace-fail PyString_FromString PyUnicode_FromString
+                '';
+              });
+            })
+          ];
         }
       );
 
