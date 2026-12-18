@@ -223,6 +223,7 @@ let
     # epkgs.lsp-jedi
     epkgs.company
     epkgs.dart-mode
+    epkgs.go-mode
     epkgs.adoc-mode
     epkgs.typescript-mode
     # epkgs.tsc # maybe required for typescript-mode
