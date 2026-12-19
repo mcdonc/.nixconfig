@@ -42,6 +42,10 @@
     # msks workspace-microvm daemon + host client (hosts/roles/msks.nix).
     # No nixpkgs follows: the flake's own pin builds the wheel.
     msks.url = "github:mcdonc/msks";
+    # inferguild guildhall engine + NixOS module (arctor role).
+    # No nixpkgs follows: the module's default package builds the Go
+    # source through the consumer's nixpkgs.
+    inferguild.url = "github:mcdonc/inferguild";
   };
 
   outputs =

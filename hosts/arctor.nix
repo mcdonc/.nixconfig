@@ -17,6 +17,7 @@
     ./roles/lock802/doorserver.nix
     ./roles/journalwatch.nix
     ./roles/sudorelax.nix
+    inputs.inferguild.nixosModules.guildhall
   ];
 
   networking.firewall.enable = true;
@@ -94,6 +95,29 @@
   system.stateVersion = "25.05";
 
   virtualisation.docker.enable = true;
+
+  # inferguild guildhall: the OpenAI-compatible surface, ledger, and
+  # release channel, served under the /guildhall/ path prefix of the
+  # arctor.repoze.org vhost below. The hall's own paths stay
+  # root-relative (/v1/*, /node, /link/*, /beadle.sh, /release/*,
+  # /account*); the proxyPass trailing slash strips the prefix, and
+  # linkBase carries the prefix so the hall's own generated links
+  # (join approvals, the stamped installer) point back through it.
+  # nginx fronts it; the listener stays on loopback, so the firewall
+  # needs no new port. The catalog rides in the flake input: the hall
+  # watches the file and re-signs on change, and an edit means a
+  # rebuild. catalog.pem is the guild signing key (its public half is
+  # keys/guild-engine-signing.pub in the inferguild repo and the CI
+  # secret): with -release-dir the same key verifies the staged
+  # release set — one guild key, one trust root.
+  services.guildhall = {
+    enable = true;
+    listenAddress = "127.0.0.1:8093";
+    linkBase = "https://arctor.repoze.org/guildhall";
+    catalogFile = "${inputs.inferguild}/deploy/catalog.json";
+    catalogKeyFile = "/var/lib/guildhall/catalog.pem";
+    releaseDir = "/srv/inferguild-release";
+  };
 
   # repoze.org moved from Gandi to Namecheap (2026-12). Namecheap has no
   # ACME-usable DNS API and lego has no namecheap provider, so the old
@@ -201,6 +225,25 @@
           if ($request_method = OPTIONS) {
             return 204;
           }
+        '';
+      };
+      # inferguild guildhall (loopback 8093), under /guildhall/. The
+      # trailing slash on proxyPass strips the prefix; the hall sees
+      # its own root-relative paths. proxyWebsockets covers the
+      # beadle's /guildhall/node socket; proxy_buffering off keeps
+      # streaming chat completions streaming.
+      locations."/guildhall" = {
+        return = "301 /guildhall/";
+      };
+      locations."/guildhall/" = {
+        proxyPass = "http://127.0.0.1:8093/";
+        proxyWebsockets = true;
+        extraConfig = ''
+          proxy_set_header Host $host;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $scheme;
+          proxy_set_header X-Real-IP $remote_addr;
+          proxy_buffering off;
         '';
       };
     };

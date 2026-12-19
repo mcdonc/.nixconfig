@@ -1,16 +1,24 @@
 { config, lib, pkgs, pkgs-unstable, ... }:
 
-# llama.cpp server (llama-server) serving GLM-4.7-Flash, CUDA build with
-# hybrid GPU/CPU MoE offload (attention + KV on the RTX 3060 12GB, most
-# expert weights in system RAM via --n-cpu-moe).
+# llama.cpp server (llama-server). Currently serving Llama 3.1 8B
+# Instruct (Q4_K_M, 4.6GB) fully GPU-offloaded — sized so the model
+# and the KDE Wayland desktop coexist on the RTX 3060 12GB: ~5.2GB
+# VRAM total leaves ~7GB for the compositor and apps. The previous
+# tenant, GLM-4.7-Flash (UD-Q3_K_XL, hybrid CPU/GPU MoE), peaked at
+# 11.4GB and starved kwin of buffers while llama-server ran; its
+# tuning history is kept below for the day it comes back as a
+# desktop-free workload.
 #
-# Model: unsloth/GLM-4.7-Flash-UD-Q3_K_XL.gguf (13.8GB, MIT license)
-#   downloaded to /var/lib/llama/ — see scripts/ or:
-#   curl -L -o /var/lib/llama/GLM-4.7-Flash-UD-Q3_K_XL.gguf \
-#     'https://huggingface.co/unsloth/GLM-4.7-Flash-GGUF/resolve/main/GLM-4.7-Flash-UD-Q3_K_XL.gguf'
-#   (sha256 582728c0f6931a1cf734d5a7cf60ec73522fb79811e004cbc12476dd69b033bf)
+# The id matches the guild's production catalog entry
+# (inferguild deploy/catalog.json: llama3.1-8b-q4, tier t2, context
+# 16384) — only cataloged ids are offered, and the beadle hashes the
+# file in place against the catalog's signed artifact set.
 #
-# Tuning notes (keithmoon, RTX 3060 12GB + 36c/72t Xeon, ~10.6GB free VRAM):
+# Model: bartowski/Meta-Llama-3.1-8B-Instruct-GGUF
+#   /var/lib/llama/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf
+#   (sha256 7b064f5842bf9532c91456deda288a1b672397a54fa729aa665952863033557c)
+#
+# GLM-4.7-Flash tuning history (keithmoon, RTX 3060 12GB + 36c/72t Xeon, ~10.6GB free VRAM):
 #   Benchmarked 2026-12-13 with llama-cpp 1.0.0 (nixos-26.11), short-prompt
 #   generation (300 tok), 32K ctx, flash-attn on:
 #     n-cpu-moe 23/threads 32: 30.7 tok/s   (VRAM total 11.1GB)
@@ -53,21 +61,18 @@
 #
 # API: OpenAI-compatible at http://keithmoon:8081/v1
 #   curl http://localhost:8081/v1/chat/completions -d '{
-#     "model": "glm-4.7-flash", "messages": [{"role":"user","content":"hi"}]}'
+#     "model": "llama3.1-8b-q4", "messages": [{"role":"user","content":"hi"}]}'
 
 let
   # nixos-unstable tracks llama.cpp 1.1.1 (vs 1.0.0 in nixos-26.11).
-  # 1.1.x is worth it for hybrid MoE: "MoE cache: support experts selected
-  # on another backend" (#33133) and KV-cache graph budgeting for quantized
-  # K/V (#33382), plus new ggml CPU quant kernels and a server slot
-  # scheduler refactor. CUDA build should come from cuda-maintainers cachix.
+  # CUDA build should come from cuda-maintainers cachix.
   llama-cpp-cuda = pkgs-unstable.llama-cpp.override { cudaSupport = true; };
-  model = "/var/lib/llama/GLM-4.7-Flash-UD-Q3_K_XL.gguf";
+  model = "/var/lib/llama/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf";
   port = 8081;
 in
 {
   options.services.llamacpp = {
-    enable = lib.mkEnableOption "llama.cpp server (GLM-4.7-Flash, llama-server) on 0.0.0.0:8081";
+    enable = lib.mkEnableOption "llama.cpp server (llama-server) on 0.0.0.0:8081";
   };
 
   config = lib.mkIf config.services.llamacpp.enable {
@@ -88,7 +93,7 @@ in
   users.groups.llama = { };
 
   systemd.services.llama-server = {
-    description = "llama.cpp server - GLM-4.7-Flash";
+    description = "llama.cpp server - Llama 3.1 8B Instruct";
     after = [ "network.target" ];
     wantedBy = [ "multi-user.target" ];
 
@@ -101,17 +106,15 @@ in
         "--host 0.0.0.0"
         "--port ${toString port}"
         "--model ${model}"
-        "--alias glm-4.7-flash"
-        "--ctx-size 131072"
+        "--alias llama3.1-8b-q4"
+        "--ctx-size 16384"
         "--n-gpu-layers 99"
-        "--n-cpu-moe 33"
         "--threads 40"
         "--cache-type-k q8_0"
         "--cache-type-v q8_0"
         "--ubatch-size 2048"
         "--flash-attn on"
         "--jinja"
-        "--min-p 0.01"
         "--cache-reuse 512"
       ];
       Restart = "on-failure";
