@@ -89,24 +89,21 @@
     owner = "postfix";
     group = "postfix";
   };
-  age.secrets."gandi-api" = {
-    file = ../secrets/gandi-api.age;
-    mode = "640";
-    owner = "root";
-    group = "acme";
-  };
-
   networking.hostId = "bd246190";
   networking.hostName = "arctor";
   system.stateVersion = "25.05";
 
   virtualisation.docker.enable = true;
 
+  # repoze.org moved from Gandi to Namecheap (2026-12). Namecheap has no
+  # ACME-usable DNS API and lego has no namecheap provider, so the old
+  # gandiv5 DNS-01 setup can no longer answer challenges. All repoze.org
+  # names already resolve to this host and port 80 is reachable, so those
+  # certs now use HTTP-01 (the default; no acmeRoot = null, no dnsProvider).
+  # klangk.org was already HTTP-01 and is unaffected.
   security.acme = {
     acceptTerms = true;
     defaults.email = "chrism@plope.com";
-    defaults.dnsProvider = "gandiv5";
-    defaults.environmentFile = config.age.secrets.gandi-api.path;
   };
 
   services.nginx = {
@@ -114,7 +111,6 @@
     virtualHosts."arctor.repoze.org" = {
       addSSL = true;
       enableACME = true;
-      acmeRoot = null;
       locations."/" = {
         root = "/srv/static";
         extraConfig = ''
@@ -211,7 +207,6 @@
     virtualHosts."repoze.org" = {
       addSSL = true;
       enableACME = true;
-      acmeRoot = null;
       locations."/" = {
         root = "/srv/static/repoze";
         extraConfig = ''
@@ -224,7 +219,6 @@
     virtualHosts."lock802.repoze.org" = {
       forceSSL = true;
       enableACME = true;
-      acmeRoot = null;
       locations."/" = {
         proxyPass = "http://127.0.0.1:6544/";
         extraConfig = ''
@@ -240,7 +234,6 @@
     virtualHosts."lock802ws.repoze.org" = {
       forceSSL = true;
       enableACME = true;
-      acmeRoot = null;
       locations."/" = {
         proxyPass = "http://localhost:8001"; # worked under apache with ws://
         proxyWebsockets = true;
@@ -263,11 +256,6 @@
       };
     };
 
-  };
-
-  security.acme.certs."klangk.org" = {
-    dnsProvider = lib.mkForce null;
-    environmentFile = lib.mkForce null;
   };
 
   systemd.services.nginx.serviceConfig.ProtectHome = lib.mkForce false;
