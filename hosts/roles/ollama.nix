@@ -18,12 +18,6 @@
   services.open-webui.enable = true;
   services.open-webui.package = pkgs-unstable.open-webui;
 
-  nix.settings = {
-    extra-substituters = [
-      "https://cuda-maintainers.cachix.org"
-    ];
-    extra-trusted-public-keys = [
-      "cuda-maintainers.cachix.org-1:0dq3bujKpuEPMCX6U4WylrUDZ9JyUG0VpVZa7CNfq5E="
-    ];
-  };
+  # NB: cuda-maintainers cachix dropped 2026-12 — reads now require an
+  # auth token (401 anonymously); see roles/llamacpp.nix.
 }

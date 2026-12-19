@@ -65,7 +65,6 @@
 
 let
   # nixos-unstable tracks llama.cpp 1.1.1 (vs 1.0.0 in nixos-26.11).
-  # CUDA build should come from cuda-maintainers cachix.
   llama-cpp-cuda = pkgs-unstable.llama-cpp.override { cudaSupport = true; };
   model = "/var/lib/llama/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf";
   port = 8081;
@@ -76,13 +75,10 @@ in
   };
 
   config = lib.mkIf config.services.llamacpp.enable {
-  # cached CUDA builds of llama-cpp et al (avoids long local nvcc compiles)
-  nix.settings = {
-    extra-substituters = [ "https://cuda-maintainers.cachix.org" ];
-    extra-trusted-public-keys = [
-      "cuda-maintainers.cachix.org-1:0dq3bujKpuEPMCX6U4WylrUDZ9JyUG0VpVZa7CNfq5E="
-    ];
-  };
+  # NB: the cuda-maintainers cachix cache was dropped 2026-12 — it now
+  # requires an auth token for reads (401 anonymously), and building
+  # llama-cpp CUDA from source is the accepted trade for not managing
+  # cachix credentials.
 
   users.users.llama = {
     isSystemUser = true;
