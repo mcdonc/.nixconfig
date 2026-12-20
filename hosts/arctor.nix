@@ -112,12 +112,35 @@
   # release set — one guild key, one trust root.
   services.guildhall = {
     enable = true;
+    # The flake's git-stamped build, not the module's default. This
+    # is also the binary environment.systemPackages puts on the
+    # PATH below, so the operator's CLI always matches the daemon.
+    package = inputs.inferguild.packages.${pkgs.system}.guildhall;
     listenAddress = "127.0.0.1:8093";
     linkBase = "https://arctor.repoze.org/guildhall";
     catalogFile = "${inputs.inferguild}/deploy/catalog.json";
     catalogKeyFile = "/var/lib/guildhall/catalog.pem";
-    releaseDir = "/srv/inferguild-release";
+    # The operator accounts (#174): they join the service group,
+    # and the state dir renders 2770 for it — chrism mints keys and
+    # tokens against the stores without sudo. The prestart keeps
+    # the stores 0660 and the locks 0666 every boot.
+    operatorUsers = [ "chrism" ];
+
+    # The release set from the closure (#168): built from the same
+    # flake pin as the daemon, so a lock bump moves both together
+    # and no hand-staged dir can drift the format. The served
+    # tarballs hold only the guild binary per platform — the
+    # hall-stamped installer fetches and verifies them against the
+    # set's checksums.
+    releaseDir = "${inputs.inferguild.packages.${pkgs.system}.releaseSet}";
   };
+
+  # The guildhall CLI on the operator's PATH: key and token issuance
+  # run by hand against the state-dir stores
+  # (`guildhall key issue --member chrism --keys /var/lib/guildhall/member-keys.json`).
+  environment.systemPackages = [
+    inputs.inferguild.packages.${pkgs.system}.guildhall
+  ];
 
   # repoze.org moved from Gandi to Namecheap (2026-12). Namecheap has no
   # ACME-usable DNS API and lego has no namecheap provider, so the old

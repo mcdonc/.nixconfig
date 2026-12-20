@@ -364,4 +364,9 @@ in
     keithmoon
     thinknix52
   ];
+  "chrism-guildhall-token.age".publicKeys = [
+    chrism
+    keithmoon
+    arctor
+  ];
 }

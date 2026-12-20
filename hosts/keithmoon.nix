@@ -37,7 +37,8 @@
     ./roles/dictation.nix
     ./roles/msks.nix
     ./roles/llamacpp.nix
-    inputs.inferguild.nixosModules.beadle
+    # XXX upstream renamed the beadle module/option/unit to "guild":
+    inputs.inferguild.nixosModules.guild
     #./roles/vllm.nix
 
     ./roles/sudorelax.nix
@@ -103,20 +104,20 @@
   services.idracfanctl.temp-cpu-min = 43;
   services.idracfanctl.temp-cpu-max = 96;
 
-  # inferguild beadle: this machine serves idle GPU hours to the
-  # guild. Attach-only (#110): the beadle meters the llama-server
+  # inferguild guild (formerly "beadle"): this machine serves idle GPU
+  # hours to the guild. Attach-only (#110): it meters the llama-server
   # the llamacpp role runs on this box (llama3.1-8b-q4, port 8081;
   # sized to coexist with the Wayland desktop — the GLM entry's
   # 11.4GB starved kwin) — it never spawns or updates an engine.
   # The linking device flow prints the approval link into the
   # journal on first boot:
-  #   journalctl -u beadle | grep -m1 https
+  #   journalctl -u guild | grep -m1 https
   # Approve it on arctor's account page and node.json lands in the
   # state dir. The catalog key pins the guild's public half straight
   # from the flake input; the model declares the gguf container its
   # engine loads (#89), so the beadle hashes the signed set in place
   # and the node advertises hash-verified.
-  services.beadle = {
+  services.guild = {
     enable = true;
     guildhallUrl = "https://arctor.repoze.org/guildhall";
     catalogKeyFile = "${inputs.inferguild}/keys/guild-engine-signing.pub";
