@@ -61,10 +61,14 @@ let
     cd /etc/nixos
     export CACHIX_AUTH_TOKEN=$(cat /run/agenix/mcdonc-unhappy-cachix-authtoken)
     target_arch=$(nix eval --raw /etc/nixos#hostArchitectures.$(hostname) 2>/dev/null)
+    # Run unprivileged and elevate (sudo) only for activation: the flake
+    # has private inputs (inferguild) that need the access-tokens from
+    # ~/.config/nix/nix.conf, which a root-context eval doesn't have
+    # ("sudo nixos-rebuild" fetches as root -> HTTP 404 from GitHub).
     if [ "$target_arch" = "aarch64-linux" ]; then
-      cachix watch-exec mcdonc -- sudo nixos-rebuild switch --verbose --show-trace
+      cachix watch-exec mcdonc -- nixos-rebuild switch --ask-sudo-password --verbose --show-trace
     else
-      sudo nixos-rebuild switch --verbose --show-trace
+      nixos-rebuild switch --ask-sudo-password --verbose --show-trace
     fi
   '';
 
