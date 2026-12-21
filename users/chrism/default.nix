@@ -57,6 +57,12 @@
     owner = "chrism";
     group = "users";
   };
+  age.secrets."chrism-guildhall-token" = {
+    file = ../../secrets/chrism-guildhall-token.age;
+    mode = "600";
+    owner = "chrism";
+    group = "users";
+  };
 
   # to make available in /run/agenix/foo
   environment.variables = {
