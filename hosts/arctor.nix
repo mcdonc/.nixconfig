@@ -14,6 +14,7 @@
     ../users/chrism
     ../users/tseaver
     ./roles/minimal.nix
+    ./roles/inferguild-auth.nix
     ./roles/lock802/doorserver.nix
     ./roles/journalwatch.nix
     ./roles/sudorelax.nix
@@ -125,6 +126,14 @@
     # tokens against the stores without sudo. The prestart keeps
     # the stores 0660 and the locks 0666 every boot.
     operatorUsers = [ "chrism" ];
+
+    # The doorbell (#121): queued blessings and member verdicts (#126)
+    # mail the founder — the flags default empty ("mail off,
+    # hand-delivery"), which is why the qwen4 proposal sat silent in
+    # the queue on 2026-12-21. Postfix runs on this box, so the
+    # default loopback relay (127.0.0.1:25) delivers.
+    notifyEmail = "chrism@plope.com";
+    notifyFrom = "guildhall@arctor.repoze.org";
 
     # The release set from the closure (#168): built from the same
     # flake pin as the daemon, so a lock bump moves both together

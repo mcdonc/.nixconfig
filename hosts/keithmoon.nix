@@ -12,6 +12,7 @@
   imports = [
     ../users/chrism
     ./roles/workstation.nix
+    ./roles/inferguild-auth.nix
     ./roles/intel.nix
     "${nixos-hardware}/common/pc/ssd"
     ./roles/encryptedzfs.nix
@@ -33,10 +34,11 @@
     ./roles/gh-jit-pool.nix
     ./roles/msks-prefetch.nix
     ./roles/gh-jit-pool-sudo.nix
-    ./roles/nvidiapassthru.nix
+    #./roles/nvidiapassthru.nix # R9700 swap 2026-12-20: NVIDIA-only (cudatoolkit, nvidia-container-toolkit); soliplex container GPU lanes need a ROCm (/dev/kfd + /dev/dri) rethink
     ./roles/dictation.nix
     ./roles/msks.nix
     ./roles/llamacpp.nix
+    ./roles/radiance.nix
     # XXX upstream renamed the beadle module/option/unit to "guild":
     inputs.inferguild.nixosModules.guild
     #./roles/vllm.nix
@@ -105,29 +107,37 @@
   services.idracfanctl.temp-cpu-max = 96;
 
   # inferguild guild (formerly "beadle"): this machine serves idle GPU
-  # hours to the guild. Attach-only (#110): it meters the llama-server
-  # the llamacpp role runs on this box (llama3.1-8b-q4, port 8081;
-  # sized to coexist with the Wayland desktop — the GLM entry's
-  # 11.4GB starved kwin) — it never spawns or updates an engine.
-  # The linking device flow prints the approval link into the
-  # journal on first boot:
-  #   journalctl -u guild | grep -m1 https
-  # Approve it on arctor's account page and node.json lands in the
-  # state dir. The catalog key pins the guild's public half straight
-  # from the flake input; the model declares the gguf container its
-  # engine loads (#89), so the beadle hashes the signed set in place
-  # and the node advertises hash-verified.
+  # hours to the guild. Attach-only (#110): it meters the Radiance
+  # server the radiance role runs on this box (Qwen4-35B-A3B IQ4R-v4
+  # + DFlash2, port 8000; the R9700's 21.7 GiB weights leave ~9-11GB
+  # for the Wayland desktop — the sizing math is in roles/radiance.nix)
+  # — it never spawns or updates an engine. The node linked via the
+  # device flow back when it metered llama-server; node.json persists
+  # in the state dir, so the swap is config-only. The catalog key pins
+  # the guild's public half straight from the flake input; the model
+  # declares the rad container its engine loads (#89), so the daemon
+  # hashes the signed set in place. Blessed 2026-12-21: tier t4 (the
+  # founder override — the draft's bytes-derived t5 over-classes
+  # because the file carries the host-RAM PLE table; VRAM residency
+  # is ~22 GiB), price 4:8, reasoning hint 1024. Context raised to
+  # 65536 with the engine (catalog v4, 0ef8332) after the desktop
+  # agent's mid-thinking truncations; the claim must exactly match
+  # the signed entry at every rebuild.
+  # The engine is
+  # keyless until #153 (the daemon cannot speak an engine API key).
   services.guild = {
     enable = true;
     guildhallUrl = "https://arctor.repoze.org/guildhall";
     catalogKeyFile = "${inputs.inferguild}/keys/guild-engine-signing.pub";
-    engineUrl = "http://127.0.0.1:8081";
-    engineIdentity = "llama.cpp";
+    engineUrl = "http://127.0.0.1:8000";
+    engineIdentity = "radiance";
     models = [
       {
-        id = "llama3.1-8b-q4";
-        container = "gguf";
-        path = "/var/lib/llama";
+        id = "qwen4-35b-a3b-iq4r-v4-df2";
+        container = "rad";
+        path = "/var/lib/radiance/models";
+        quant = "IQ4R-v4";
+        context = 65536;
       }
     ];
   };
@@ -156,11 +166,9 @@
     "usb_storage"
     "usbhid"
     "sd_mod"
-  ];
-  boot.initrd.kernelModules = [
-    "nvidia"
-    "nvidia_modeset"
-    "nvidia_drm"
+    # R9700 (RDNA4) swap 2026-12-20: early KMS — high-res console and a
+    # smooth handoff to kwin_wayland.
+    "amdgpu"
   ];
   # see prepserver.sh
   boot.initrd.secrets."/key.txt" = /key.txt;
@@ -179,10 +187,10 @@
     fsType = "ext4";
   };
 
-  fileSystems."/steam2" = {
-    device = "/dev/disk/by-id/ata-Samsung_SSD_850_EVO_1TB_S21CNXAG619917K";
-    fsType = "ext4";
-  };
+#  fileSystems."/steam2" = {
+#    device = "/dev/disk/by-id/ata-Samsung_SSD_850_EVO_1TB_S21CNXAG619917K";
+#    fsType = "ext4";
+#  };
 
   # # use the VFlash SD card to boot
   # fileSystems."/boot" = lib.mkForce
@@ -210,37 +218,19 @@
   # 20 GiB max ARC cache
   boot.kernelParams = [
     "zfs.zfs_arc_max=21474836480"
-    # XXX26.11 mandatory now: plasmax11 is gone and Plasma runs Wayland-only,
-    # and kwin_wayland refuses to start on NVIDIA without modesetting (see
-    # https://blog.davidedmundson.co.uk/blog/running-kwin-wayland-on-nvidia/).
-    # Note hardware.nvidia.modesetting.enable = true below sets the same
-    # param via the nvidia module; this explicit line is belt-and-braces.
-    "nvidia-drm.modeset=1"
+    # R9700 (RDNA4) swap 2026-12-20: dropped nvidia-drm.modeset=1 — it was
+    # the XXX26.11 kwin_wayland-on-NVIDIA workaround; amdgpu modesets by
+    # default.
   ];
 
-  # Enable OpenGL
+  # Enable OpenGL (userspace GL/Vulkan — RADV/RadeonSI serve the R9700)
   hardware.graphics.enable = true;
 
-  # Load nvidia driver for Xorg and Wayland
-  services.xserver.videoDrivers = [ "nvidia" ];
-  # allow changing nvidia fan speed
-  services.xserver.deviceSection = ''
-    Option    "Coolbits" "4"
-  '';
-
-  hardware.nvidia = {
-    open = false;
-    # Modesetting is required.
-    modesetting.enable = true;
-    powerManagement.enable = false;
-
-    # Fine-grained power management. Turns off GPU when not in use.
-    # Experimental and only works on modern Nvidia GPUs (Turing or newer).
-    powerManagement.finegrained = false;
-    nvidiaSettings = true;
-
-    # package = config.boot.kernelPackages.nvidiaPackages.stable;
-  };
+  # R9700 (RDNA4) swap 2026-12-20: amdgpu replaces the nvidia stack —
+  # videoDrivers, the Coolbits fan hack and the whole hardware.nvidia block
+  # are gone. Chassis fan floor/ceiling stays on idracfanctl (iDRAC-side,
+  # GPU-agnostic); the card's own fan is kernel-managed.
+  services.xserver.videoDrivers = [ "amdgpu" ];
 
   # services.samba = {
   #   enable = true;
@@ -644,6 +634,11 @@
     inputs.herdr.packages."${pkgs.stdenv.hostPlatform.system}".default
     input-leap
     matchbox # for screenrecordings
+    # R9700 (RDNA4) monitoring: amdgpu_top is the interactive TUI,
+    # rocm-smi/amd-smi are the scriptable nvidia-smi equivalents
+    amdgpu_top
+    rocmPackages.rocm-smi
+    rocmPackages.amdsmi
   ];
 
   # services.pulseaudio.enable = lib.mkForce true;
@@ -861,7 +856,17 @@
   };
 
   services.strata.enable = false;
-  services.llamacpp.enable = true;
+  # llama.cpp off (2026-12-20): freeing the 3060's VRAM for the desktop.
+  # (The guild service no longer rides on llama.cpp — it serves via
+  # radiance at 127.0.0.1:8000. The rule still holds: disable
+  # services.guild when the engine it points at is down, or it
+  # advertises a model that isn't there.)
+  services.llamacpp.enable = false;
+
+  # R9700 (RDNA4) inference: Radiance serving Qwen4-35B-A3B IQ4R-v4 +
+  # DFlash2, port 8000. See roles/radiance.nix for the quant sizing math
+  # (21.1 GiB GPU weights leaves ~11GB for the KDE desktop + KV).
+  services.radiance.enable = true;
 
   # --- TEST: password-protected page on :8090 ------------------------------
   # Standalone nginx vhost gated by HTTP basic auth, for testing auth

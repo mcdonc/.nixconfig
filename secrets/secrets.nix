@@ -369,4 +369,9 @@ in
     keithmoon
     arctor
   ];
+  "inferguild-github-key.age".publicKeys = [
+    chrism
+    keithmoon
+    arctor
+  ];
 }

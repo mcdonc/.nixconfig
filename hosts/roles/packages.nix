@@ -297,7 +297,8 @@ in
       nil # for nix emacs lsp-mode
       nrsc5
       nvidia-offload
-      nvtopPackages.nvidia
+      # full = all vendors (nvidia hosts + keithmoon's R9700/RDNA4)
+      nvtopPackages.full
       obsidian
       odin2
       opencode
