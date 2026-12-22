@@ -122,11 +122,11 @@
         "nixpkgs": "nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1797929640,
-        "narHash": "sha256-H/4zxyHcETUBR2CFIAxBQOFhyX0jjItWCnZX/yyJ1Vo=",
+        "lastModified": 1797961038,
+        "narHash": "sha256-gUu8Ndqj20UkXeRoJRK+4veZgvZhPaKyvORujtpF/CY=",
         "owner": "mcdonc",
         "repo": "inferguild",
-        "rev": "76d62ace2dc26239ff78647b1bd79a12c419656a",
+        "rev": "822140df695c3462931c6d6ef54d543b84336abe",
         "type": "github"
       },
       "original": {
