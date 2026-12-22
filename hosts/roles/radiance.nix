@@ -19,21 +19,27 @@
 # 30/30 on 256K needle-in-haystack. Measured decode: 228.4 tok/s c=1 with
 # DFlash2 (num-speculative-tokens 3). The 19.07 GiB PLE n-gram table is
 # host-RAM mapped, so it does not eat VRAM.
-# max-model-len 131072: the desktop agent (pi) kept truncating mid-thinking
-# at 32K, so 64K was the first bump; 128K is the next validated stop (the
-# model card claims 30/30 on 256K needle-in-haystack at this quant). The
-# 2.12.0 startup memory report on this card — desktop running — is the
-# receipt: static weights 4.03 + experts 15.16 GiB, KV pool 3.18 GiB
-# "backs 4 sequences all at 65536 tokens — the worst case", and 7.84 GiB
-# unusable because both sides were at their ceiling. Doubling context only
-# doubles the token-scaling tiers (kv_attn 2.52 + kv_qsa_bkey 0.16 GiB):
-# pool ~5.9 GiB paid out of the unusable slack, so the card still backs 4
-# full-length 128K sessions and ~5.2 GiB stays unclaimed for the KDE
-# Wayland desktop, DaVinci Resolve (CPU-only on AMD anyway) and Steam —
-# the GLM-4.7-Flash starvation history in llamacpp.nix is the cautionary
-# tale, but this time the slack is measured, not feared. If a game ever
-# squeezes it, max-num-seqs: 2 hands ~3 GiB back (per-sequence GDN state
-# scales with the seq count).
+# max-model-len 262144, max-num-seqs 2: the desktop agent (pi) kept
+# truncating mid-thinking at 32K, so the window walked 32K -> 64K ->
+# 128K -> 256K (inferguild #198; the guild signed the 256K contract
+# as catalog v5, #199). The model card claims 30/30 on 256K
+# needle-in-haystack at this quant. The 2.12.0 startup memory report
+# on this card — desktop running — is the receipt: static weights
+# 4.03 + experts 15.16 GiB, KV pool 3.18 GiB "backs 4 sequences all
+# at 65536 tokens — the worst case", and 7.84 GiB unusable because
+# both sides were at their ceiling. Doubling context only doubles
+# the token-scaling tiers (kv_attn 2.52 + kv_qsa_bkey 0.16 GiB per
+# doubling), so the pool tracks total KV slots, not the window:
+# 4x128K and 2x256K are the same 524288 slots and the same ~5.9 GiB
+# pool, paid out of the unusable slack. At 2x256K the card backs two
+# full-length 256K sessions and ~5.2 GiB stays unclaimed for the KDE
+# Wayland desktop, DaVinci Resolve (CPU-only on AMD anyway) and
+# Steam — the GLM-4.7-Flash starvation history in llamacpp.nix is
+# the cautionary tale, but this time the slack is measured, not
+# feared. Back at 4 seqs this window would double the pool to ~8.6
+# GiB and spend the slack to ~2.5 GiB; a squeezed game gets relief
+# from max-num-seqs: 1 (per-sequence GDN state scales with the seq
+# count) before touching the window.
 #
 # checkpoint-slots 32 (was 0): at 0 the linear-attention layers have
 # nothing to resume from, so every repeated long prefix re-prefills in
@@ -89,13 +95,13 @@ let
         kv-cache-dtype: i8
         num-speculative-tokens: 3
         checkpoint-slots: 32
-        max-model-len: 131072
-        max-num-seqs: 4
+        max-model-len: 262144
+        max-num-seqs: 2
         # Host-RAM tier for evicted prefix-cache blocks. Without it the
         # host tier is off and an evicted conversation's KV is dropped;
         # with it, evicted KV is kept in host RAM so a returning
         # conversation hits its prefix instead of re-prefilling. 4 GiB
-        # ~ 3 full 128K sessions of evicted KV; well clear of the KFD
+        # ~ 1.5 full 256K sessions of evicted KV; well clear of the KFD
         # pin-stall zone (~73 GiB host RAM free).
         prefix-cache-mib: 4096
   '';

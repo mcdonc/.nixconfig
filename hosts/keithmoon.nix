@@ -119,10 +119,11 @@
   # hashes the signed set in place. Blessed 2026-12-21: tier t4 (the
   # founder override — the draft's bytes-derived t5 over-classes
   # because the file carries the host-RAM PLE table; VRAM residency
-  # is ~22 GiB), price 4:8, reasoning hint 1024. Context raised to
-  # 65536 with the engine (catalog v4, 0ef8332) after the desktop
-  # agent's mid-thinking truncations; the claim must exactly match
-  # the signed entry at every rebuild.
+  # is ~22 GiB), price 4:8, reasoning hint 1024. Context walked
+  # 32K -> 64K -> 128K -> 262144 with the engine (catalog v5,
+  # inferguild #199/#198) after the desktop agent's mid-thinking
+  # truncations; the claim must exactly match the signed entry at
+  # every rebuild.
   # The engine is
   # keyless until #153 (the daemon cannot speak an engine API key).
   services.guild = {
@@ -137,7 +138,7 @@
         container = "rad";
         path = "/var/lib/radiance/models";
         quant = "IQ4R-v4";
-        context = 65536;
+        context = 262144;
       }
     ];
   };
