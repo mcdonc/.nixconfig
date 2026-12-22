@@ -126,7 +126,10 @@
   # XXX26.11 kwin direct scanout black-screens fullscreen games (Halo
   # Infinite/Proton) on NVIDIA under Wayland; disable it session-wide until
   # kwin fixes the bug (test by removing this after Plasma updates).
-  environment.sessionVariables.KWIN_DRM_NO_DIRECT_SCANOUT = "1";
+  # Gated on NVIDIA: keithmoon runs amdgpu/RDNA4 now and wants direct
+  # scanout; thinknix*/nixcentre/thinkcentre1 still run nvidia.
+  environment.sessionVariables.KWIN_DRM_NO_DIRECT_SCANOUT =
+    lib.mkIf (builtins.elem "nvidia" config.services.xserver.videoDrivers) "1";
   services.xserver.displayManager.sessionCommands =
     let
       # XXX26.11 xmodmap is X-only and does nothing under the Wayland-only
