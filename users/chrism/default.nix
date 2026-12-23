@@ -63,6 +63,12 @@
     owner = "chrism";
     group = "users";
   };
+  age.secrets."chrism-inferguild-api-key" = {
+    file = ../../secrets/chrism-inferguild-api-key.age;
+    mode = "600";
+    owner = "chrism";
+    group = "users";
+  };
 
   # to make available in /run/agenix/foo
   environment.variables = {
