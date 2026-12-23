@@ -119,8 +119,22 @@
     package = inputs.inferguild.packages.${pkgs.system}.guildhall;
     listenAddress = "127.0.0.1:8093";
     linkBase = "https://arctor.repoze.org/guildhall";
-    catalogFile = "${inputs.inferguild}/deploy/catalog.json";
     catalogKeyFile = "/var/lib/guildhall/catalog.pem";
+    # The Book of Rates lives in the state dir since #239 (#195's
+    # landing): the module seeds /var/lib/guildhall/catalog.json
+    # once — here from the pre-#239 flake's last published catalog
+    # (version 6, five models), copied out of the old store path
+    # before it could be collected — and the founder's approved
+    # merges write it from then on.
+    catalogSeedFile = "/var/lib/guildhall/catalog-seed.json";
+    # The pre-#232 file stores, seeded into the ledger once at boot (#232):
+    # the member token, the API keys, and the node token move into the
+    # ledger's credential tables on the next boot, then the files are
+    # deploy-time artifacts only. The seed lands once (credstore_seeds
+    # marker), so a later revoke never resurrects.
+    memberTokensFile = "/var/lib/guildhall/member-tokens.json";
+    apiKeysFile = "/var/lib/guildhall/api-keys.json";
+    tokensFile = "/var/lib/guildhall/tokens.json";
     # The operator accounts (#174): they join the service group,
     # and the state dir renders 2770 for it — chrism mints keys and
     # tokens against the stores without sudo. The prestart keeps

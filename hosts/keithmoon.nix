@@ -128,6 +128,13 @@
   # keyless until #153 (the daemon cannot speak an engine API key).
   services.guild = {
     enable = true;
+    # #249: the module mints no service account and owns no state-dir
+    # mode. The daemon runs as chrism, on the state dir attach created
+    # in chrism's home (node.json, 0600, lives beside catalog.json and
+    # guild.sock); chrism must be able to read node.json and write the
+    # dir — both hold by attaching as chrism.
+    user = "chrism";
+    identityFile = "/home/chrism/.local/state/inferguild/node.json";
     guildhallUrl = "https://arctor.repoze.org/guildhall";
     catalogKeyFile = "${inputs.inferguild}/keys/guild-engine-signing.pub";
     engineUrl = "http://127.0.0.1:8000";
