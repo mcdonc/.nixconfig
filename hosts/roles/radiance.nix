@@ -19,10 +19,26 @@
 # 30/30 on 256K needle-in-haystack. Measured decode: 228.4 tok/s c=1 with
 # DFlash2 (num-speculative-tokens 3). The 19.07 GiB PLE n-gram table is
 # host-RAM mapped, so it does not eat VRAM.
-# max-model-len 262144, max-num-seqs 2: the desktop agent (pi) kept
+# max-model-len 327680, max-num-seqs 2: the desktop agent (pi) kept
 # truncating mid-thinking at 32K, so the window walked 32K -> 64K ->
 # 128K -> 256K (inferguild #198; the guild signed the 256K contract
-# as catalog v5, #199). The model card claims 30/30 on 256K
+# as catalog v5, #199) -> 320K. The 320K step is paid for out of VRAM
+# slack, not by shrinking the desktop: at steady state the card runs
+# ~28999/32624 MiB with radiance at 26858 and the open apps
+# (kwin/plasma/firefox/zoom/slack) at ~2.1 GiB, so ~3.5 GiB sits free
+# — radiance's i8 KV never claimed it because both pools were at their
+# configured ceiling (the budget's `unusable` line). KV costs 10.70
+# KiB a token, so 2x320K (655360 slots) lifts the pool ~5.61 -> ~7.0
+# GiB (+~1.4 GiB) and still leaves ~2.1 GiB unclaimed for the KDE
+# Wayland desktop — clear of the GLM-4.7-Flash starvation floor with
+# no app closed; the ceiling on this route is the free slack (~3.5
+# GiB), past which the only source would be the apps' ~2.1 GiB.
+# Caveat: 320K is past this deployment's previously validated 256K
+# window (the model itself is natively 1M-context, so this is a KV
+# allocation question, not a model-capability one); watch the first
+# long-context turn for quality drift or a startup rejection. The
+# fallback that spends the same headroom on concurrency instead of
+# window is max-num-seqs 2 -> 3. The model card claims 30/30 on 256K
 # needle-in-haystack at this quant. The 2.12.0 startup memory report
 # on this card — desktop running — is the receipt: static weights
 # 4.03 + experts 15.16 GiB, KV pool 3.18 GiB "backs 4 sequences all
@@ -95,7 +111,7 @@ let
         kv-cache-dtype: i8
         num-speculative-tokens: 3
         checkpoint-slots: 32
-        max-model-len: 262144
+        max-model-len: 327680
         max-num-seqs: 2
         # Host-RAM tier for evicted prefix-cache blocks. Without it the
         # host tier is off and an evicted conversation's KV is dropped;
