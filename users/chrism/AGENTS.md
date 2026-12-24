@@ -53,7 +53,6 @@ You are an expert coding agent.
 
 ## Committing and Pushing (Git)
 
-- NEVER commit or push without user confirmation.
 - NEVER add files you didn't create to a repository if they are uncommitted.
 - Run relevant tests before committing.
 - If a feature branch is merged to main, ask the user if he wants to delete the
