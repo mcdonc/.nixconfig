@@ -134,7 +134,7 @@
     # marker), so a later revoke never resurrects.
     memberTokensFile = "/var/lib/guildhall/member-tokens.json";
     apiKeysFile = "/var/lib/guildhall/api-keys.json";
-    tokensFile = "/var/lib/guildhall/tokens.json";
+    nodeTokensFile = "/var/lib/guildhall/tokens.json";
     # The operator accounts (#174): they join the service group,
     # and the state dir renders 2770 for it — chrism mints keys and
     # tokens against the stores without sudo. The prestart keeps
