@@ -147,11 +147,14 @@
     # without a cosign.
     founder = "chrism";
 
-    # Invite mail sends through the box's own postfix on loopback,
-    # the relay the founder notices already use (#121). The mint
-    # emails the invitee the signup URL. Without this pair the mint
-    # waits for hand-delivery.
-    smtpAddress = "127.0.0.1:25";
+    # Invite mail sends through the box's own postfix (#121's relay).
+    # The address names the box's public hostname, not 127.0.0.1:
+    # postfix advertises the arctor.repoze.org certificate, and the
+    # hall verifies it against the dial host — loopback fails
+    # verification until mail skips the check for loopback relays
+    # (#322). The mint emails the invitee the signup URL; without
+    # this pair the mint waits for hand-delivery.
+    smtpAddress = "arctor.repoze.org:25";
     smtpFrom = "guildhall@arctor.repoze.org";
 
     # The doorbell (#121): queued blessings and member verdicts (#126)
@@ -177,6 +180,23 @@
   environment.systemPackages = [
     inputs.inferguild.packages.${pkgs.system}.guildhall
   ];
+
+  # rspamd's greylist soft-rejects first-time senders and asks the
+  # MTA to retry. The hall's sender does not retry (#323), so a
+  # greylisted invite mail is lost. Whitelist the hall's own
+  # submissions: today the public-hostname relay path (mail sent to
+  # arctor.repoze.org:25 arrives from 104.131.17.217), and the
+  # loopback path #322 restores. The file is a radix map: one IP or
+  # subnet per line.
+  services.rspamd.locals."greylist.conf".text = ''
+    whitelisted_ip = [
+      "${pkgs.writeText "greylist-whitelist-ip.inc" ''
+        104.131.17.217
+        127.0.0.0/8
+        ::1
+      ''}"
+    ];
+  '';
 
   # repoze.org moved from Gandi to Namecheap (2026-12). Namecheap has no
   # ACME-usable DNS API and lego has no namecheap provider, so the old
