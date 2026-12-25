@@ -141,6 +141,19 @@
     # the stores 0660 and the locks 0666 every boot.
     operatorUsers = [ "chrism" ];
 
+    # The founder's prerogative (#117): chrism's invitation drafts
+    # self-execute. The code mints at once, and no second signature
+    # is needed. The guild is one member deep; the invite goes out
+    # without a cosign.
+    founder = "chrism";
+
+    # Invite mail sends through the box's own postfix on loopback,
+    # the relay the founder notices already use (#121). The mint
+    # emails the invitee the signup URL. Without this pair the mint
+    # waits for hand-delivery.
+    smtpAddress = "127.0.0.1:25";
+    smtpFrom = "guildhall@arctor.repoze.org";
+
     # The doorbell (#121): queued blessings and member verdicts (#126)
     # mail the founder — the flags default empty ("mail off,
     # hand-delivery"), which is why the qwen4 proposal sat silent in
