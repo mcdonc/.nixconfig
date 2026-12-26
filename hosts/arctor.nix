@@ -150,14 +150,18 @@
     # without a cosign.
     founder = "chrism";
 
-    # Invite mail sends through the box's own postfix (#121's relay).
-    # The address names the box's public hostname, not 127.0.0.1:
-    # postfix advertises the arctor.repoze.org certificate, and the
-    # hall verifies it against the dial host — loopback fails
-    # verification until mail skips the check for loopback relays
-    # (#322). The mint emails the invitee the signup URL; without
-    # this pair the mint waits for hand-delivery.
-    smtpAddress = "arctor.repoze.org:25";
+    # Invite mail sends through the box's own postfix (#121's relay)
+    # over loopback. The mail transport skips the STARTTLS
+    # certificate check for loopback relays (#322), so the dial host
+    # does not have to match the arctor.repoze.org certificate.
+    # Loopback is also the path rspamd trusts. A 127.0.0.1
+    # submission earns LOCAL_OUTBOUND and is DKIM-signed, scoring
+    # about 1 and landing in the inbox. The box's public hostname is
+    # treated as a remote submission: unsigned, penalized by
+    # Spamhaus PBL, and the spam folder takes it. The mint emails
+    # the invitee the signup URL; without this pair the mint waits
+    # for hand-delivery.
+    smtpAddress = "127.0.0.1:25";
     # The From domain is repoze.org, not the box's arctor.repoze.org
     # hostname. rspamd's DKIM signer is configured for repoze.org only
     # (try_fallback and use_esld are off), so a From on the subdomain
