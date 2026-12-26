@@ -135,6 +135,9 @@
     memberTokensFile = "/var/lib/guildhall/member-tokens.json";
     apiKeysFile = "/var/lib/guildhall/api-keys.json";
     nodeTokensFile = "/var/lib/guildhall/tokens.json";
+    # Spend-into-debt floor for members without a floors row (#34):
+    # -100k groats of headroom before a request is refused.
+    floor = -100000;
     # The operator accounts (#174): they join the service group,
     # and the state dir renders 2770 for it — chrism mints keys and
     # tokens against the stores without sudo. The prestart keeps
