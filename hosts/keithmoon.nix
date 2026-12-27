@@ -134,11 +134,16 @@
     # guild.sock); chrism must be able to read node.json and write the
     # dir — both hold by attaching as chrism.
     user = "chrism";
-    identityFile = "/home/chrism/.local/state/inferguild/node.json";
+    identityFile = "/home/chrism/.local/state/guild/node.json";
     guildhallUrl = "https://arctor.repoze.org/guildhall";
     catalogKeyFile = "${inputs.inferguild}/keys/guild-engine-signing.pub";
     engineUrl = "http://127.0.0.1:8000";
     engineIdentity = "radiance";
+    # inferguild #382: Radiance speaks no /slots, so parallel is the
+    # whole advertisement. Its running concurrency is max-num-seqs: 2
+    # (roles/radiance.nix). Two, not the 16-request acceptance cap:
+    # the ad is a KV-cache proxy, and only running sessions hold KV.
+    parallel = 2;
     models = [
       {
         id = "qwen4-35b-a3b-iq4r-v4-df2";
