@@ -59,6 +59,14 @@
           # NVIDIA driver runpath so it can dlopen libnvidia-encode
           obs-studio = super.obs-studio.override { cudaSupport = true; };
 
+          # XXX26.11 the branch tip ships postfix-tlspol 1.17.1, whose go.mod
+          # requires go >= 1.27.5, but 26.11's go is 1.27.4 — the package fails
+          # to build and takes the whole system switch down with it. unstable
+          # pairs a buildable postfix-tlspol (1.16.0) with go 1.27.5. Pull it
+          # from there until 26.11 bumps go, then drop this line.
+          postfix-tlspol =
+            inputs.nixpkgs-unstable.legacyPackages.${super.stdenv.hostPlatform.system}.postfix-tlspol;
+
           # XXX26.11 newer meson removed the build-dir fallback for
           # install_data sources; upstream's pinned meson.build installs the
           # *generated* manifest.ttl via a bogus 'build/manifest.ttl' relative
