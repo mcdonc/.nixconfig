@@ -877,9 +877,13 @@
   services.llamacpp.enable = false;
 
   # R9700 (RDNA4) inference: Radiance serving Qwen4-35B-A3B IQ4R-v4 +
-  # DFlash2, port 8000. See roles/radiance.nix for the quant sizing math
-  # (21.1 GiB GPU weights leaves ~11GB for the KDE desktop + KV).
+  # DFlash2, port 8000. See roles/radiance.nix for the model registry and
+  # the sizing math for both served models (qwen4: 21.1 GiB on-card,
+  # ~11 GB headroom for the KDE desktop + KV; switch to Muse Glimmer 1.5
+  # 30B with services.radiance.model = "muse-glimmer" — both .rad files
+  # stay on disk, and flip pi's settings.json defaultModel with it).
   services.radiance.enable = true;
+  services.radiance.model = "qwen4";
 
   # --- TEST: password-protected page on :8090 ------------------------------
   # Standalone nginx vhost gated by HTTP basic auth, for testing auth
