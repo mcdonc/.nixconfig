@@ -59,6 +59,29 @@
           # NVIDIA driver runpath so it can dlopen libnvidia-encode
           obs-studio = super.obs-studio.override { cudaSupport = true; };
 
+          # DaVinci Resolve on keithmoon's R9700 (amdgpu/RDNA4): bake the
+          # Rusticl OpenCL env into the FHS sandbox so every launch path gets
+          # it. A desktop-entry-only env is bypassed by the KDE taskbar pin,
+          # which launches the *package's* davinci-resolve-studio.desktop with
+          # a plain exec — Resolve then sees no OpenCL GPU ("Unsupported GPU
+          # Processing Mode"). RUSTICL_ENABLE is inert on hosts without
+          # mesa.opencl (the NVIDIA machines); QT_QPA_PLATFORM=xcb is the wiki
+          # recommendation (Resolve can't run native Wayland, nixpkgs#341634);
+          # PULSE_LATENCY_MSEC is the alsa-pulse workaround from
+          # roles/davinci-resolve/alsa-pulse.nix.
+          davinci-resolve-studio =
+            super.davinci-resolve-studio.override
+              {
+                buildFHSEnv = args:
+                  super.buildFHSEnv (args // {
+                    extraBwrapArgs = (args.extraBwrapArgs or [ ]) ++ [
+                      "--setenv" "RUSTICL_ENABLE" "radeonsi"
+                      "--setenv" "QT_QPA_PLATFORM" "xcb"
+                      "--setenv" "PULSE_LATENCY_MSEC" "60"
+                    ];
+                  });
+              };
+
           # XXX26.11 the branch tip ships postfix-tlspol 1.17.1, whose go.mod
           # requires go >= 1.27.5, but 26.11's go is 1.27.4 — the package fails
           # to build and takes the whole system switch down with it. unstable
