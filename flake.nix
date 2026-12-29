@@ -59,28 +59,84 @@
           # NVIDIA driver runpath so it can dlopen libnvidia-encode
           obs-studio = super.obs-studio.override { cudaSupport = true; };
 
-          # DaVinci Resolve on keithmoon's R9700 (amdgpu/RDNA4): bake the
-          # Rusticl OpenCL env into the FHS sandbox so every launch path gets
-          # it. A desktop-entry-only env is bypassed by the KDE taskbar pin,
-          # which launches the *package's* davinci-resolve-studio.desktop with
-          # a plain exec — Resolve then sees no OpenCL GPU ("Unsupported GPU
-          # Processing Mode"). RUSTICL_ENABLE is inert on hosts without
-          # mesa.opencl (the NVIDIA machines); QT_QPA_PLATFORM=xcb is the wiki
-          # recommendation (Resolve can't run native Wayland, nixpkgs#341634);
+          # DaVinci Resolve on keithmoon's R9700 (amdgpu/RDNA4): two things.
+          #
+          # (1) bake the Rusticl OpenCL env into the FHS sandbox so every
+          # launch path gets it. A desktop-entry-only env is bypassed by the
+          # KDE taskbar pin, which launches the *package's*
+          # davinci-resolve-studio.desktop with a plain exec — Resolve then
+          # sees no OpenCL GPU ("Unsupported GPU Processing Mode").
+          # RUSTICL_ENABLE is inert on hosts without mesa.opencl (the NVIDIA
+          # machines); QT_QPA_PLATFORM=xcb is the wiki recommendation
+          # (Resolve can't run native Wayland, nixpkgs#341634);
           # PULSE_LATENCY_MSEC is the alsa-pulse workaround from
           # roles/davinci-resolve/alsa-pulse.nix.
+          #
+          # (2) GPU video encoding: stock Resolve on Linux only hardware
+          # encodes via NVENC. EdvinNilsson/ffmpeg_encoder_plugin adds
+          # ffmpeg encoders (x264/x265/SVT-AV1 CPU + VAAPI/Vulkan/NVENC GPU)
+          # to the Deliver tab — the VAAPI ones ride the R9700's VCN block
+          # via Mesa (h264/hevc/av1 vaapi encode verified on this box).
+          # Encoder plugins are Studio-only and load from
+          # <resolve-root>/IOPlugins/, so rebuild the inner resolve app
+          # (passthru.davinci) with the plugin installed and point the
+          # sandbox's runScript + license/Extras binds at the patched root
+          # (upstream embeds the original root in those three places —
+          # re-deriving only them keeps the rest of the FHS env
+          # upstream-owned, so nixpkgs version bumps flow through).
+          # Refs: discourse.nixos.org/t/37699/73 (proven NixOS recipe),
+          # https://github.com/EdvinNilsson/ffmpeg_encoder_plugin
           davinci-resolve-studio =
-            super.davinci-resolve-studio.override
-              {
-                buildFHSEnv = args:
-                  super.buildFHSEnv (args // {
-                    extraBwrapArgs = (args.extraBwrapArgs or [ ]) ++ [
-                      "--setenv" "RUSTICL_ENABLE" "radeonsi"
-                      "--setenv" "QT_QPA_PLATFORM" "xcb"
-                      "--setenv" "PULSE_LATENCY_MSEC" "60"
-                    ];
-                  });
-              };
+            let
+              base = super.davinci-resolve-studio;
+              resolve-app = base.passthru.davinci;
+              ffmpeg-encoder-plugin =
+                self.callPackage ./pkgs/davinci-ffmpeg-encoder-plugin
+                  { };
+              resolve-app-patched = resolve-app.overrideAttrs (old: {
+                # .license/Extras placeholders already come from upstream's
+                # installPhase; IOPlugins is the addition.
+                postInstall = (old.postInstall or "") + ''
+                  mkdir -p $out/IOPlugins/ffmpeg_encoder_plugin.dvcp.bundle/Contents/Linux-x86-64
+                  cp ${ffmpeg-encoder-plugin}/IOPlugins/ffmpeg_encoder_plugin.dvcp.bundle/Contents/Linux-x86-64/ffmpeg_encoder_plugin.dvcp \
+                    $out/IOPlugins/ffmpeg_encoder_plugin.dvcp.bundle/Contents/Linux-x86-64/
+                '';
+              });
+            in
+            base.override {
+              buildFHSEnv = args:
+                super.buildFHSEnv (args // {
+                  # Mirrors upstream's runScript (QT env, LD_LIBRARY_PATH,
+                  # "args win over resolve" for the subtool wrappers) with
+                  # the patched root swapped in. Update alongside
+                  # pkgs/by-name/da/davinci-resolve if upstream grows env
+                  # exports here.
+                  #
+                  # openapv comes BEFORE ${resolve-app-patched}/libs on
+                  # purpose: resolve bundles an ancient liboapv.so.1 (0.1)
+                  # in libs/, and the ffmpeg encoder plugin's libavcodec
+                  # (nixpkgs ffmpeg 9) needs the openapv 1.1.2 symbols
+                  # (oapvm_write_mdcv/cll) — with the bundled one first,
+                  # dlopening the plugin fails with "undefined symbol:
+                  # oapvm_write_mdcv". openapv 1.1.2.0 exports all 11
+                  # oapv symbols resolve's own binary imports, so resolve
+                  # itself is unaffected by the swap.
+                  runScript =
+                    "${super.bash}/bin/bash ${super.writeText "davinci-wrapper" ''
+                      export QT_XKB_CONFIG_ROOT="${super.xkeyboard_config}/share/X11/xkb"
+                      export QT_PLUGIN_PATH="${resolve-app-patched}/libs/plugins:$QT_PLUGIN_PATH"
+                      export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/usr/lib:/usr/lib32:${super.openapv}/lib:${resolve-app-patched}/libs
+                      if [ $# -gt 0 ]; then exec "$@"; else exec ${resolve-app-patched}/bin/resolve; fi
+                    ''}";
+                  extraBwrapArgs = (args.extraBwrapArgs or [ ]) ++ [
+                    "--setenv" "RUSTICL_ENABLE" "radeonsi"
+                    "--setenv" "QT_QPA_PLATFORM" "xcb"
+                    "--setenv" "PULSE_LATENCY_MSEC" "60"
+                    ''--bind "$HOME"/.local/share/DaVinciResolve/license ${resolve-app-patched}/.license''
+                    ''--bind "$HOME"/.local/share/DaVinciResolve/Extras ${resolve-app-patched}/Extras''
+                  ];
+                });
+            };
 
           # XXX26.11 the branch tip ships postfix-tlspol 1.17.1, whose go.mod
           # requires go >= 1.27.5, but 26.11's go is 1.27.4 — the package fails
