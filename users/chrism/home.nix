@@ -62,9 +62,9 @@ let
     export CACHIX_AUTH_TOKEN=$(cat /run/agenix/mcdonc-unhappy-cachix-authtoken)
     target_arch=$(nix eval --raw /etc/nixos#hostArchitectures.$(hostname) 2>/dev/null)
     if [ "$target_arch" = "aarch64-linux" ]; then
-      cachix watch-exec mcdonc -- nixos-rebuild switch --ask-sudo-password --verbose --show-trace
+      cachix watch-exec mcdonc -- nixos-rebuild switch --elevate=sudo --verbose --show-trace
     else
-      nixos-rebuild switch --ask-sudo-password --verbose --show-trace
+      nixos-rebuild switch --elevate=sudo --verbose --show-trace
     fi
   '';
 
