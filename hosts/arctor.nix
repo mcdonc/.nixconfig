@@ -407,7 +407,8 @@
           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
           proxy_set_header X-Forwarded-Proto $scheme;
           proxy_set_header X-Real-IP $remote_addr;
-          proxy_http_version 1.1;
+          # (no proxy_http_version here: proxyWebsockets already emits
+          # it, and duplicating it is an [emerg] config error)
           # Zulip's events API long-polls; buffering or a short read
           # timeout produces intermittent 502s (see the reverse-proxy
           # docs), and uploads need a raised body limit.
