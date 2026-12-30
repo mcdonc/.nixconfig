@@ -610,7 +610,12 @@
   };
   age.secrets."zulip-memcached-password" = {
     file = ../secrets/zulip-memcached-password.age;
-    mode = "600";
+    # The memcached:alpine image runs its entrypoint as uid/gid
+    # 11211 (memcache) and cats this file itself to build the SASL
+    # pwdb; root:600 left the pwdb with an empty password and Zulip's
+    # auth failed with bmemcached code 32. Group-readable by that gid.
+    mode = "640";
+    group = "11211";
   };
   age.secrets."zulip-rabbitmq-password" = {
     file = ../secrets/zulip-rabbitmq-password.age;
