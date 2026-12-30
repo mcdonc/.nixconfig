@@ -496,10 +496,13 @@
     };
   };
 
+  # Disabled (2026-08): not autostarted; manually startable via
+  # `systemctl start soliplex`. The nginx /soliplex route below stays
+  # in place and 502s while the service is down.
   systemd.services.soliplex = {
     description = "Soliplex";
     after = [ "network.target" ];
-    wantedBy = [ "multi-user.target" ];
+    wantedBy = [ ];
     serviceConfig = {
       ExecStart = "${pkgs.devenv}/bin/devenv processes up";
       Environment = "DEVENV_TUI=false";
