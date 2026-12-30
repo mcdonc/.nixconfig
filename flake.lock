@@ -122,11 +122,11 @@
         "nixpkgs": "nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1798552892,
-        "narHash": "sha256-ei3Zn7boHj2ITYzAXb/uFwC62AHeChRafoFzj/wkpn4=",
+        "lastModified": 1798593502,
+        "narHash": "sha256-3fPM20nlERC1/nP7AH7pvLC+xq2XK2bIHXtSpuqsMls=",
         "owner": "mcdonc",
         "repo": "inferguild",
-        "rev": "938ee17632a6e6bf2b3953c8b4b353da3bdf19ed",
+        "rev": "e55b39ffadba91c8f66c855a5f2619302dafded8",
         "type": "github"
       },
       "original": {
@@ -443,11 +443,11 @@
     },
     "nixpkgs_2": {
       "locked": {
-        "lastModified": 1797314405,
-        "narHash": "sha256-2VVwU8LVi3pCaTKz7EF8w75z/H5ATOS0bn8xeiRgv70=",
+        "lastModified": 1798263493,
+        "narHash": "sha256-Xzd94Vb2UCVgPn2bCJ3LAsga+oRiIb8/d8sUdNqcZNY=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "082643466abda56ec087bdb1279e1e1777d9c5ca",
+        "rev": "dc6ea0273c338051f4e9a3cbfc6f6525e1a04aa0",
         "type": "github"
       },
       "original": {
