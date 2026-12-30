@@ -205,6 +205,10 @@
         104.131.17.217
         127.0.0.0/8
         ::1
+        # Zulip container subnet: its authenticated SMTP submissions
+        # do not retry, so a greylist soft-reject would lose the mail
+        # (same reasoning as the loopback entries above).
+        172.17.0.0/16
       ''}"
     ];
   '';
@@ -389,6 +393,31 @@
       };
     };
 
+    # Zulip owns its hostname outright (no subpath support — see the
+    # zulip block below); the stack's container nginx serves plain HTTP
+    # on 80, published at 127.0.0.1:8901.
+    virtualHosts."zulip.repoze.org" = {
+      forceSSL = true;
+      enableACME = true;
+      locations."/" = {
+        proxyPass = "http://127.0.0.1:8901";
+        proxyWebsockets = true;
+        extraConfig = ''
+          proxy_set_header Host $host;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $scheme;
+          proxy_set_header X-Real-IP $remote_addr;
+          proxy_http_version 1.1;
+          # Zulip's events API long-polls; buffering or a short read
+          # timeout produces intermittent 502s (see the reverse-proxy
+          # docs), and uploads need a raised body limit.
+          proxy_buffering off;
+          proxy_read_timeout 20m;
+          client_max_body_size 100M;
+        '';
+      };
+    };
+
   };
 
   systemd.services.nginx.serviceConfig.ProtectHome = lib.mkForce false;
@@ -433,6 +462,11 @@
           catchAll = [
             "repoze.org" # receive all mails destined for repoze.org
           ];
+        };
+        # SMTP AUTH account for the Zulip container (see the zulip
+        # block below); mailbox unused, submission only.
+        "zulip@repoze.org" = {
+          hashedPasswordFile = config.age.secrets."zulip-email-password-bcrypt".path;
         };
       };
 
@@ -533,6 +567,276 @@
     path = [ "/run/wrappers" ];
   };
   
+  # -----------------------------------------------------------------------
+  # Zulip — official docker compose stack (ghcr.io/zulip/zulip-server).
+  #
+  # Zulip cannot be hosted under a URL prefix: zulip/zulip#11827 (open
+  # since 2019, labeled "difficult", explicitly deprioritized) is the
+  # tracking issue for example.com/zulip-style hosting, and the reverse
+  # proxy docs only cover hostname vhosts. So it owns a subdomain, like
+  # lock802.repoze.org does: zulip.repoze.org, which already resolves to
+  # this box like every other repoze.org name. The host nginx fronts the
+  # vhost with ACME HTTP-01; the stack's container nginx serves plain
+  # HTTP on 80 (CERTIFICATES unset) published only on loopback.
+  #
+  # The compose files are rendered into /etc/zulip: compose.yaml is
+  # verbatim from zulip/docker-zulip@main (fetched 2026-12-30, Zulip
+  # 13.5-0), compose.override.yaml carries the deployment config.
+  # Upgrading: re-fetch compose.yaml, bump the image tag, rebuild, then
+  # on the box: cd /etc/zulip && docker-compose pull &&
+  # docker-compose run --rm zulip app:init && systemctl restart zulip.
+  #
+  # First-time provisioning is manual (after this generation activates):
+  #   cd /etc/zulip
+  #   docker-compose run --rm zulip app:init
+  #     # watch for "=== End Initial Configuration Phase ==="
+  #   systemctl start zulip
+  #   docker-compose exec -u zulip zulip \
+  #     /home/zulip/deployments/current/manage.py generate_realm_creation_link
+  # and open that link in a browser to create the organization.
+  # Until then the zulip container crash-loops against the uninitialized
+  # database; docker's restart policy keeps retrying, harmlessly.
+  #
+  # Memory: the stack idles around 1.5-2 GiB and this box has no swap,
+  # so CONFIG_application_server__queue_workers_multiprocess is pinned
+  # False below — otherwise the container sizes its queue mode against
+  # the host's 3.8 GiB and picks the heavier multiprocess default.
+  # -----------------------------------------------------------------------
+
+  age.secrets."zulip-postgres-password" = {
+    file = ../secrets/zulip-postgres-password.age;
+    mode = "600";
+  };
+  age.secrets."zulip-memcached-password" = {
+    file = ../secrets/zulip-memcached-password.age;
+    mode = "600";
+  };
+  age.secrets."zulip-rabbitmq-password" = {
+    file = ../secrets/zulip-rabbitmq-password.age;
+    mode = "600";
+  };
+  age.secrets."zulip-redis-password" = {
+    file = ../secrets/zulip-redis-password.age;
+    mode = "600";
+  };
+  age.secrets."zulip-secret-key" = {
+    file = ../secrets/zulip-secret-key.age;
+    mode = "600";
+  };
+  age.secrets."zulip-email-password" = {
+    file = ../secrets/zulip-email-password.age;
+    mode = "600";
+  };
+  age.secrets."zulip-email-password-bcrypt" = {
+    file = ../secrets/zulip-email-password-bcrypt.age;
+    mode = "600";
+    owner = "postfix";
+  };
+
+  environment.etc."zulip/compose.yaml".text =
+    # Verbatim upstream compose.yaml (zulip/docker-zulip@main, 2026-12-30).
+    # Keep byte-identical for clean upgrade diffs; deployment-specific
+    # config lives in compose.override.yaml below.
+    # Source: https://raw.githubusercontent.com/zulip/docker-zulip/main/compose.yaml
+    ''
+---
+services:
+  database:
+    image: "ghcr.io/zulip/zulip-postgresql:18"
+    restart: unless-stopped
+    secrets:
+      - zulip__postgres_password
+    environment:
+      POSTGRES_DB: "zulip"
+      POSTGRES_USER: "zulip"
+      POSTGRES_PASSWORD_FILE: /run/secrets/zulip__postgres_password
+    volumes:
+      - "postgresql-18:/var/lib/postgresql:rw"
+    attach: false
+  memcached:
+    image: "memcached:alpine"
+    restart: unless-stopped
+    command:
+      - "sh"
+      - "-euc"
+      - |
+        echo 'mech_list: plain' > "$$SASL_CONF_PATH"
+        echo "zulip@$$HOSTNAME:$$(cat $$MEMCACHED_PASSWORD_FILE)" > "$$MEMCACHED_SASL_PWDB"
+        echo "zulip@localhost:$$(cat $$MEMCACHED_PASSWORD_FILE)" >> "$$MEMCACHED_SASL_PWDB"
+        exec memcached -S
+    secrets:
+      - zulip__memcached_password
+    environment:
+      SASL_CONF_PATH: "/home/memcache/memcached.conf"
+      MEMCACHED_SASL_PWDB: "/home/memcache/memcached-sasl-db"
+      MEMCACHED_PASSWORD_FILE: /run/secrets/zulip__memcached_password
+    attach: false
+  rabbitmq:
+    image: "rabbitmq:4.2"
+    restart: unless-stopped
+    command:
+      - "sh"
+      - "-euc"
+      - |
+        export RABBITMQ_DEFAULT_PASS="$$(cat $$RABBITMQ_PASSWORD_FILE)"
+        echo 'default_user = $$(RABBITMQ_DEFAULT_USER)' >> /etc/rabbitmq/rabbitmq.conf
+        echo 'default_pass = $$(RABBITMQ_DEFAULT_PASS)' >> /etc/rabbitmq/rabbitmq.conf
+        exec docker-entrypoint.sh rabbitmq-server
+    secrets:
+      - zulip__rabbitmq_password
+    environment:
+      RABBITMQ_DEFAULT_USER: "zulip"
+      RABBITMQ_PASSWORD_FILE: /run/secrets/zulip__rabbitmq_password
+    volumes:
+      - "rabbitmq:/var/lib/rabbitmq:rw"
+    attach: false
+  redis:
+    image: "redis:alpine"
+    restart: unless-stopped
+    command:
+      - "sh"
+      - "-euc"
+      - '/usr/local/bin/docker-entrypoint.sh --requirepass "$$(cat $$REDIS_PASSWORD_FILE)"'
+    secrets:
+      - zulip__redis_password
+    environment:
+      REDIS_PASSWORD_FILE: /run/secrets/zulip__redis_password
+    volumes:
+      - "redis:/data:rw"
+    attach: false
+  zulip:
+    image: "ghcr.io/zulip/zulip-server:13.5-0"
+    restart: unless-stopped
+    build:
+      context: .
+    ports:
+      - name: smtp
+        target: 25
+        published: 25
+        app_protocol: smtp
+      - name: http
+        target: 80
+        published: 80
+        app_protocol: http
+      - name: https
+        target: 443
+        published: 443
+        app_protocol: https
+    secrets:
+      - zulip__postgres_password
+      - zulip__memcached_password
+      - zulip__rabbitmq_password
+      - zulip__redis_password
+      - zulip__secret_key
+      - zulip__email_password
+    environment:
+      # Default hostnames; configure your application in compose.override.yaml
+      SETTING_REMOTE_POSTGRES_HOST: "database"
+      SETTING_MEMCACHED_LOCATION: "memcached:11211"
+      SETTING_RABBITMQ_HOST: "rabbitmq"
+      SETTING_REDIS_HOST: "redis"
+    volumes:
+      - "zulip:/data:rw"
+    ulimits:
+      nofile:
+        soft: 1000000
+        hard: 1048576
+    depends_on:
+      - database
+      - memcached
+      - rabbitmq
+      - redis
+volumes:
+  zulip:
+  postgresql-18:
+  rabbitmq:
+  redis:
+    '';
+
+  environment.etc."zulip/compose.override.yaml".text =
+    # Deployment-specific Zulip config, merged over compose.yaml by
+    # docker compose. Secrets are agenix-rendered at /run/agenix/<name>;
+    # the image writes every zulip__* secret into the container's
+    # /etc/zulip/zulip-secrets.conf, and the dependency containers read
+    # theirs via the *_FILE env vars in compose.yaml.
+    ''
+secrets:
+  zulip__postgres_password:
+    file: /run/agenix/zulip-postgres-password
+  zulip__memcached_password:
+    file: /run/agenix/zulip-memcached-password
+  zulip__rabbitmq_password:
+    file: /run/agenix/zulip-rabbitmq-password
+  zulip__redis_password:
+    file: /run/agenix/zulip-redis-password
+  zulip__secret_key:
+    file: /run/agenix/zulip-secret-key
+  zulip__email_password:
+    file: /run/agenix/zulip-email-password
+
+services:
+  zulip:
+    # compose.yaml publishes 25/80/443, but this box's nginx owns
+    # 80/443 and postfix owns 25. !override replaces the list (a plain
+    # redeclaration would merge/append — verified via `docker compose
+    # config` on this box) with a loopback publish for nginx to front.
+    ports: !override
+      - "127.0.0.1:8901:80"
+    environment:
+      # The hostname users type into browsers; Zulip must own it
+      # outright (no subpath support — zulip/zulip#11827).
+      SETTING_EXTERNAL_HOST: "zulip.repoze.org"
+      # Doubles as the From address for support/notification mail
+      # (FromAddress.SUPPORT = ZULIP_ADMINISTRATOR).
+      SETTING_ZULIP_ADMINISTRATOR: "chrism@repoze.org"
+      # The host nginx reaches the container through the docker0
+      # gateway; trust its X-Forwarded-For/-Proto headers.
+      LOADBALANCER_IPS: "172.17.0.1"
+      # Outgoing mail: SASL-authenticated submission through this box's
+      # own postfix (the zulip@repoze.org account below). The container
+      # reaches the host at the docker0 gateway; submission is permitted
+      # by the permit_sasl_authenticated restrictions above, and the
+      # greylist whitelist below keeps rspamd from soft-rejecting the
+      # container subnet on first contact (Django's SMTP does not
+      # retry, so a soft-reject would lose the mail — same reasoning as
+      # the loopback entry).
+      SETTING_EMAIL_HOST: "172.17.0.1"
+      SETTING_EMAIL_PORT: "587"
+      SETTING_EMAIL_USE_TLS: "True"
+      SETTING_EMAIL_HOST_USER: "zulip@repoze.org"
+      # Every From address must be on repoze.org, not zulip.repoze.org:
+      # rspamd's DKIM signer covers that domain only (see the guildhall
+      # notes above), so a subdomain From goes unsigned to spam. The
+      # noreply defaults derive from EXTERNAL_HOST and would land on the
+      # subdomain, so pin them here too.
+      SETTING_NOREPLY_EMAIL_ADDRESS: "noreply@repoze.org"
+      SETTING_TOKENIZED_NOREPLY_EMAIL_ADDRESS: "noreply-{token}@repoze.org"
+      # This box has no swap and the container sizes itself against the
+      # host's memory: pin the lighter multithreaded queue mode instead
+      # of the multiprocess default.
+      CONFIG_application_server__queue_workers_multiprocess: "False"
+    '';
+
+  # Boot-time bring-up of the stack. The compose *plugin* only exists in
+  # interactive user profiles, so the service gets the standalone v2
+  # binary via path. Restart=on-failure re-runs the oneshot if e.g. the
+  # first-boot image pull hits a flaky network.
+  systemd.services.zulip = {
+    description = "Zulip docker compose stack";
+    after = [ "docker.service" "network-online.target" ];
+    wants = [ "docker.service" "network-online.target" ];
+    wantedBy = [ "multi-user.target" ];
+    path = [ pkgs.docker-compose ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      Restart = "on-failure";
+      RestartSec = "30s";
+      WorkingDirectory = "/etc/zulip";
+    };
+    script = "docker-compose up -d";
+  };
+
   # System maintenance (2026-08 cleanup follow-up): the journal had no
   # cap and grew to 4.1G over five months; pin it at 500M like the
   # manual vacuum. No GC was configured at all, which is how 70

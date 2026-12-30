@@ -70,6 +70,38 @@ in
     keithmoon
     chrism
   ];
+  # Zulip docker stack (arctor): service passwords, Zulip's secret_key,
+  # and the SMTP AUTH pair for the zulip@repoze.org mail account (the
+  # plaintext feeds the zulip container; the bcrypt hash feeds
+  # mailserver.accounts' hashedPasswordFile).
+  "zulip-postgres-password.age".publicKeys = [
+    chrism
+    arctor
+  ];
+  "zulip-memcached-password.age".publicKeys = [
+    chrism
+    arctor
+  ];
+  "zulip-rabbitmq-password.age".publicKeys = [
+    chrism
+    arctor
+  ];
+  "zulip-redis-password.age".publicKeys = [
+    chrism
+    arctor
+  ];
+  "zulip-secret-key.age".publicKeys = [
+    chrism
+    arctor
+  ];
+  "zulip-email-password.age".publicKeys = [
+    chrism
+    arctor
+  ];
+  "zulip-email-password-bcrypt.age".publicKeys = [
+    chrism
+    arctor
+  ];
   "chris-mail-sasl.age".publicKeys = [
     chrism
     keithmoon
