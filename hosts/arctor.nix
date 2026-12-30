@@ -511,10 +511,13 @@
     };
   };
 
+  # Disabled (2026-08): not autostarted; manually startable via
+  # `systemctl start klangk`. The nginx /klangk routes below stay in
+  # place and 502 while the service is down.
   systemd.services.klangk = {
     description = "Klangk";
     after = [ "network.target" ];
-    wantedBy = [ "multi-user.target" ];
+    wantedBy = [ ];
     serviceConfig = {
       ExecStart = "${pkgs.devenv}/bin/devenv processes up";
       Environment = "DEVENV_TUI=false";
