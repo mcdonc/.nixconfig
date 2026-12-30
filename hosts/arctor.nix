@@ -533,6 +533,19 @@
     path = [ "/run/wrappers" ];
   };
   
+  # System maintenance (2026-08 cleanup follow-up): the journal had no
+  # cap and grew to 4.1G over five months; pin it at 500M like the
+  # manual vacuum. No GC was configured at all, which is how 70
+  # system generations and a 32G store piled up — sweep weekly, dropping
+  # generations and store paths older than 30 days.
+  services.journald.settings.Journal.SystemMaxUse = "500M";
+
+  nix.gc = {
+    automatic = true;
+    dates = "weekly";
+    options = "--delete-older-than 30d";
+  };
+
   boot.kernel.sysctl."vm.overcommit_memory" = lib.mkForce "1"; # redis
 
 }
