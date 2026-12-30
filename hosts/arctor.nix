@@ -205,10 +205,13 @@
         104.131.17.217
         127.0.0.0/8
         ::1
-        # Zulip container subnet: its authenticated SMTP submissions
-        # do not retry, so a greylist soft-reject would lose the mail
-        # (same reasoning as the loopback entries above).
-        172.17.0.0/16
+        # Zulip containers: their authenticated SMTP submissions do not
+        # retry, so a greylist soft-reject would lose the mail (same
+        # reasoning as the loopback entries above). The whole RFC1918
+        # docker pool, because compose networks land on shifting
+        # 172.17-172.31 subnets; the range is private, so only local
+        # containers can present these sources.
+        172.16.0.0/12
       ''}"
     ];
   '';
@@ -795,9 +798,15 @@ services:
       # Doubles as the From address for support/notification mail
       # (FromAddress.SUPPORT = ZULIP_ADMINISTRATOR).
       SETTING_ZULIP_ADMINISTRATOR: "chrism@repoze.org"
-      # The host nginx reaches the container through the docker0
-      # gateway; trust its X-Forwarded-For/-Proto headers.
-      LOADBALANCER_IPS: "172.17.0.1"
+      # Host-originated traffic (nginx -> the loopback-published port)
+      # arrives from the compose network's gateway — a project-scoped
+      # bridge (zulip_default, 172.18.0.0/16 at the time of writing,
+      # not the legacy docker0), and its subnet can shift as networks
+      # come and go. TRUST_GATEWAY_IP tracks whatever the gateway
+      # currently is instead of pinning an address; without it Zulip
+      # serves its "Configuration error" page (the request IP does not
+      # match LOADBALANCER_IPS and X-Forwarded-Proto gets overwritten).
+      TRUST_GATEWAY_IP: "True"
       # Outgoing mail: SASL-authenticated submission through this box's
       # own postfix (the zulip@repoze.org account below). The container
       # reaches the host at the docker0 gateway; submission is permitted
