@@ -216,12 +216,14 @@
     ];
   '';
 
-  # repoze.org moved from Gandi to Namecheap (2026-12). Namecheap has no
-  # ACME-usable DNS API and lego has no namecheap provider, so the old
-  # gandiv5 DNS-01 setup can no longer answer challenges. All repoze.org
-  # names already resolve to this host and port 80 is reachable, so those
-  # certs now use HTTP-01 (the default; no acmeRoot = null, no dnsProvider).
-  # klangk.org was already HTTP-01 and is unaffected.
+  # repoze.org's DNS zone has been on Namecheap BasicDNS since 2026-12-31
+  # (migrated off Gandi's nameservers; the domain itself has been
+  # registered at Namecheap the whole time). Namecheap has no ACME-usable
+  # DNS API and lego has no namecheap provider, so the old gandiv5 DNS-01
+  # setup cannot answer challenges; all repoze.org certs use HTTP-01 (the
+  # default; no acmeRoot = null, no dnsProvider), which works because this
+  # host serves port 80 for the names it certifies. klangk.org was already
+  # HTTP-01 and is unaffected.
   security.acme = {
     acceptTerms = true;
     defaults.email = "chrism@plope.com";
@@ -250,59 +252,6 @@
           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
           proxy_set_header X-Forwarded-Proto $scheme;
           proxy_set_header X-Real-IP $remote_addr;
-        '';
-      };
-      locations."/klangk" = {
-        return = "301 /klangk/";
-      };
-      # Hosted app proxy: nginx proxies directly to container port
-      locations."~ ^/klangk/hosted/[^/]+/(\\d+)/(.*)" = {
-        extraConfig = ''
-          proxy_pass http://127.0.0.1:$1/$2$is_args$args;
-          proxy_set_header Host $host;
-          proxy_set_header X-Real-IP $remote_addr;
-          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-          proxy_set_header X-Forwarded-Proto $scheme;
-          proxy_http_version 1.1;
-        '';
-      };
-      locations."/klangk/" = {
-        proxyPass = "http://localhost:8997/";
-        proxyWebsockets = true;
-        extraConfig = ''
-          proxy_set_header Host $host;
-          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-          proxy_set_header X-Forwarded-Proto $scheme;
-          proxy_set_header X-Forwarded-Host $host;
-          proxy_set_header X-Real-IP $remote_addr;
-          proxy_set_header X-Forwarded-Prefix /klangk;
-          proxy_set_header Accept-Encoding "";
-
-          # Rewrite base href for subpath hosting
-          sub_filter '<base href="/" />' '<base href="/klangk/" />';
-          sub_filter_once on;
-          sub_filter_types text/html;
-        '';
-      };
-      locations."/soliplex" = {
-        return = "301 /soliplex/";
-      };
-      locations."/soliplex/" = {
-        proxyPass = "http://localhost:8555/";
-        proxyWebsockets = true;
-        extraConfig = ''
-          proxy_set_header Host $host;
-          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-          proxy_set_header X-Forwarded-Proto $scheme;
-          proxy_set_header X-Forwarded-Host $host;
-          proxy_set_header X-Real-IP $remote_addr;
-          proxy_set_header X-Forwarded-Prefix /soliplex;
-          proxy_set_header Accept-Encoding "";
-
-          # Rewrite base href for subpath hosting
-          sub_filter '<base href="/" />' '<base href="/soliplex/" />';
-          sub_filter_once on;
-          sub_filter_types text/html;
         '';
       };
       locations."/openai-proxy/" = {
@@ -535,8 +484,9 @@
   };
 
   # Disabled (2026-08): not autostarted; manually startable via
-  # `systemctl start soliplex`. The nginx /soliplex route below stays
-  # in place and 502s while the service is down.
+  # `systemctl start soliplex`. The nginx /soliplex route was removed
+  # 2026-12-31 (it only 502'd while the service was down); re-add it
+  # if the service comes back.
   systemd.services.soliplex = {
     description = "Soliplex";
     after = [ "network.target" ];
@@ -553,8 +503,9 @@
   };
 
   # Disabled (2026-08): not autostarted; manually startable via
-  # `systemctl start klangk`. The nginx /klangk routes below stay in
-  # place and 502 while the service is down.
+  # `systemctl start klangk`. The nginx /klangk routes were removed
+  # 2026-12-31 (they only 502'd while the service was down); re-add
+  # them if the service comes back.
   systemd.services.klangk = {
     description = "Klangk";
     after = [ "network.target" ];
