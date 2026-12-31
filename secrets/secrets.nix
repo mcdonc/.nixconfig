@@ -66,6 +66,13 @@ in
     chrism
     arctor
   ];
+  # repoze.org DKIM signing private key. rspamd reads it directly from
+  # /run/agenix (see the dkim_signing override in hosts/arctor.nix).
+  # Encrypted to chrism + arctor, matching the other arctor mail secrets.
+  "dkim-repoze-org-mail-key.age".publicKeys = [
+    chrism
+    arctor
+  ];
   "chris-mail-password.age".publicKeys = [
     keithmoon
     chrism

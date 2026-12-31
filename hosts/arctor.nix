@@ -85,6 +85,21 @@
     owner = "postfix";
     group = "postfix";
   };
+  # repoze.org DKIM signing private key (2048-bit RSA, selector "mail").
+  # rspamd reads it straight out of /run/agenix -- see the dkim_signing
+  # override below -- so the key is backed up in the repo and rotated via
+  # agenix instead of living as unmanaged runtime state under /var/dkim.
+  # The mailserver module's keygen ExecStartPre only fires when
+  # /var/dkim/repoze.org.mail.key is absent, so it is a no-op now and the
+  # stale /var/dkim key is simply unused. To rotate: mint a new pair,
+  # re-encrypt this file, publish the matching mail._domainkey TXT at
+  # Namecheap, rebuild, then restart rspamd.
+  age.secrets."dkim-repoze-org-mail-key" = {
+    file = ../secrets/dkim-repoze-org-mail-key.age;
+    mode = "400";
+    owner = "rspamd";
+    group = "rspamd";
+  };
   networking.hostId = "bd246190";
   networking.hostName = "arctor";
   system.stateVersion = "25.05";
@@ -208,6 +223,35 @@
         172.16.0.0/12
       ''}"
     ];
+  '';
+
+  # Point the repoze.org DKIM selector at the agenix-managed key above
+  # rather than the /var/dkim/... file the mailserver module's keygen
+  # would create. The module generates this same locals entry with a
+  # /var/dkim path baked into the text; this override (same mechanism as
+  # the greylist one above) repoints it at the agenix secret, mkForce'd
+  # because the mailserver module defines this entry too. The module's
+  # keygen ExecStartPre still runs but stays a no-op: the file it guards
+  # already exists, and rspamd no longer reads it.
+  services.rspamd.locals."dkim_signing.conf".text = lib.mkForce ''
+    enabled = true;
+    # Only sign explicitly configured domains
+    try_fallback = false;
+    # Allow for usernames w/o domain part
+    allow_username_mismatch = true;
+    # Don't normalize DKIM key selection for subdomains
+    use_esld = false;
+
+    domain {
+      repoze.org {
+        selectors [
+          {
+            path: "${config.age.secrets."dkim-repoze-org-mail-key".path}";
+            selector: "mail";
+          }
+        ]
+      }
+    }
   '';
 
   # repoze.org's DNS zone has been on Namecheap BasicDNS since 2026-12-31
