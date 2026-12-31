@@ -808,14 +808,21 @@ services:
       # match LOADBALANCER_IPS and X-Forwarded-Proto gets overwritten).
       TRUST_GATEWAY_IP: "True"
       # Outgoing mail: SASL-authenticated submission through this box's
-      # own postfix (the zulip@repoze.org account below). The container
-      # reaches the host at the docker0 gateway; submission is permitted
-      # by the permit_sasl_authenticated restrictions above, and the
-      # greylist whitelist below keeps rspamd from soft-rejecting the
-      # container subnet on first contact (Django's SMTP does not
-      # retry, so a soft-reject would lose the mail — same reasoning as
-      # the loopback entry).
-      SETTING_EMAIL_HOST: "172.17.0.1"
+      # own postfix (the zulip@repoze.org account below). This must be
+      # the hostname, not the docker0 gateway IP: postfix's STARTTLS
+      # cert is a Let's Encrypt cert for arctor.repoze.org, and
+      # Django/smtplib verifies the cert hostname against whatever we
+      # connect to, so pinning 172.17.0.1 fails the handshake ("IP
+      # address mismatch") and silently drops every message — which is
+      # exactly what ate the first round of invitations. The container
+      # resolves arctor.repoze.org to the droplet's public address and
+      # reaches it there (verified: TLS + SASL AUTH + relay to an
+      # external MX all pass). Submission is permitted by
+      # permit_sasl_authenticated above; the greylist whitelist below
+      # keeps rspamd from soft-rejecting the container subnet on first
+      # contact (Django's SMTP does not retry, so a soft-reject would
+      # lose the mail — same reasoning as the loopback entry).
+      SETTING_EMAIL_HOST: "arctor.repoze.org"
       SETTING_EMAIL_PORT: "587"
       SETTING_EMAIL_USE_TLS: "True"
       SETTING_EMAIL_HOST_USER: "zulip@repoze.org"
