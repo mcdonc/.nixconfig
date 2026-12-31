@@ -47,23 +47,44 @@ The `192.241.181.224` entries all point at an old Ubuntu/Apache box. Replicate t
 as-is for a faithful migration, or repoint/clean them up if those services are dead
 (only `zulip` strictly needs to change for the Zulip deployment).
 
-## 3. Migration procedure (zero-downtime order)
+## 3. Migration procedure (corrected — there is a short downtime window)
 
-1. **Pre-populate Namecheap first** — add every record above in Namecheap's DNS
-   panel while NS still points at Gandi. The Namecheap zone sits dormant, so this
-   is safe.
-2. **Verify against Namecheap's NS before flipping** — query them directly even
-   before the switch, e.g.
-   `dig @dns1.registrar-servers.com arctor.repoze.org`
-   (use whatever NS Namecheap shows you). Confirm records match.
-3. **Flip the nameservers** — Namecheap domain panel → repoze.org → Domain →
-   Nameservers → change from the Gandi ones to **Namecheap BasicDNS** (Namecheap
-   shows the exact pair, typically `dns1.registrar-servers.com` /
-   `dns2.registrar-servers.com`). Do not hand-enter NS/SOA records — Namecheap
-   generates those for the zone it hosts.
-4. **Wait for propagation** (minutes to a few hours). Until it fully flips, some
-   resolvers still get the old Gandi zone, so `zulip.repoze.org` may keep hitting
-   the old box until then. That is expected.
+**Namecheap will not let you pre-populate records while the domain's nameservers
+point at Gandi.** The "Advanced DNS" tab / "Host Records" section only appears
+once the domain uses Namecheap's own nameservers (BasicDNS / PremiumDNS / FreeDNS);
+with third-party nameservers it is hidden (Namecheap KB 9434 and KB 319). So the
+order is the reverse of what you might expect — **switch nameservers first, then
+add records** — and there is an unavoidable short window where the domain may not
+resolve for resolvers that have already picked up the new nameservers.
+
+1. **(Recommended, a day ahead) Lower the TTL on the Gandi records** to ~300s so
+   caches clear quickly once you switch.
+2. **Switch nameservers to Namecheap BasicDNS** — Namecheap → Domain List →
+   **Manage** (repoze.org) → **Nameservers** section → choose **Namecheap
+   BasicDNS** (`dns1.registrar-servers.com` / `dns2.registrar-servers.com`) →
+   save (the checkmark). The Advanced DNS tab appears once this is set. Do not
+   hand-enter NS/SOA records — Namecheap generates those for the zone it hosts.
+3. **Immediately add every record** from the tables above in Advanced DNS → Host
+   Records (keep this file open to paste from). Do it in one sitting — the
+   downtime window is however long this step takes. Namecheap's BasicDNS zone is
+   empty (at most a default/parking record) until you add them, so resolvers that
+   have switched to Namecheap's NS get no answer for your domain until you do.
+4. **Do not delete the Gandi zone yet** — it stays as the fallback for resolvers
+   still querying it during propagation.
+5. **Verify** by querying Namecheap's NS directly:
+   `dig @dns1.registrar-servers.com arctor.repoze.org` (and spot-check the mail
+   records: MX, the SPF/DKIM/DMARC TXTs).
+6. **Wait for full propagation** — nameserver changes can take up to 24–48h to be
+   global (Namecheap's own estimate), though most resolve much sooner; new records
+   normally take ~30 min to take effect on the NS that serve them.
+
+**Mitigation:** do the switch + record entry during a low-traffic window with this
+inventory open so step 3 is fast.
+
+**If you only need `zulip.repoze.org` working:** skip the migration for now and
+just change the single `zulip` A record at **Gandi** to `104.131.17.217`. That
+takes effect within the record's TTL and needs no nameserver change — Zulip will
+work while the Namecheap move happens separately at your leisure.
 
 ## 4. Warnings
 
