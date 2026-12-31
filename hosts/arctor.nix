@@ -27,12 +27,6 @@
     80
     443
   ];
-  # for klangk
-  networking.firewall.allowedTCPPortRanges = [
-    { from = 9000; to = 9500; }
-  ];
-  # Allow Docker containers to reach Klangk nginx (bridge endpoint)
-  networking.firewall.interfaces.docker0.allowedTCPPorts = [ 8995 ];
   networking.firewall.logRefusedConnections = false;
   # NixOS 26.11 changed the checkReversePath default to "loose"; pin the
   # stricter filtering this public-facing host ran before the upgrade.
