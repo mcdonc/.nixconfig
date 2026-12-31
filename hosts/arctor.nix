@@ -230,9 +230,9 @@
   # would create. The module generates this same locals entry with a
   # /var/dkim path baked into the text; this override (same mechanism as
   # the greylist one above) repoints it at the agenix secret, mkForce'd
-  # because the mailserver module defines this entry too. The module's
-  # keygen ExecStartPre still runs but stays a no-op: the file it guards
-  # already exists, and rspamd no longer reads it.
+  # because the mailserver module defines this entry too. (The module's
+  # keygen, which would otherwise re-mint the /var/dkim key, is disabled
+  # right below.)
   services.rspamd.locals."dkim_signing.conf".text = lib.mkForce ''
     enabled = true;
     # Only sign explicitly configured domains
@@ -253,6 +253,16 @@
       }
     }
   '';
+
+  # Disable the mailserver module's DKIM keygen. It runs as rspamd's
+  # ExecStartPre and re-mints /var/dkim/repoze.org.mail.{key,txt} whenever
+  # they are absent. Now that the signing key is an agenix secret rspamd
+  # reads straight out of /run/agenix (override above), the keygen is
+  # obsolete: left in place it would just re-create an unused,
+  # DNS-mismatched keypair under /var/dkim on every rspamd start. rspamd
+  # has no other ExecStartPre, so clearing it is safe. (The stale
+  # /var/dkim files get removed out-of-band.)
+  systemd.services.rspamd.serviceConfig.ExecStartPre = lib.mkForce [ ];
 
   # repoze.org's DNS zone has been on Namecheap BasicDNS since 2026-12-31
   # (migrated off Gandi's nameservers; the domain itself has been
