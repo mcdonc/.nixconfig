@@ -31,7 +31,7 @@ in
         nixos-rebuild-switch-to-configuration\.service.*
         /etc/systemd/system/cups\.socket.*
         vte-spawn.*
-        [A-Za-z 0-9_@\.\-]+\.(scope|service|slice): Consumed .*
+        .*\.(scope|service|slice): Consumed .*
         ollama-model-loader\.service: .*
         tailscale-autoconnect\.service: .*
         plasma-\w+\.service: .*
@@ -68,7 +68,10 @@ in
     }
     {
       # not useful
-      match = "_SYSTEMD_UNIT = /(libvirtd\.service|dbus\.service|udisks2\.service|systemd-udevd\.service|user@\d+\.service|do-agent\.service|dhcpcd\.service|docker\.service)/";
+      # NOTE: must be an ''-string, not "...": nix strips backslashes from
+      # unknown escapes in double-quoted strings ("\d" -> "d"), which made
+      # this regex match nothing.
+      match = ''_SYSTEMD_UNIT = /(libvirtd\.service|dbus\.service|dbus-broker\.service|udisks2\.service|systemd-udevd\.service|user@\d+\.service|do-agent\.service|dhcpcd\.service|docker\.service|accounts-daemon\.service)/'';
       filters = ALL;
     }
     {
