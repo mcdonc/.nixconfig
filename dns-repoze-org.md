@@ -49,6 +49,13 @@ as-is for a faithful migration, or repoint/clean them up if those services are d
 
 ## 3. Migration procedure (corrected — there is a short downtime window)
 
+custom dns is
+
+
+ns-239-c.gandi.net
+ns-47-b.gandi.net
+ns-71-a.gandi.net
+
 **Namecheap will not let you pre-populate records while the domain's nameservers
 point at Gandi.** The "Advanced DNS" tab / "Host Records" section only appears
 once the domain uses Namecheap's own nameservers (BasicDNS / PremiumDNS / FreeDNS);
