@@ -135,7 +135,7 @@
     # dir — both hold by attaching as chrism.
     user = "chrism";
     identityFile = "/home/chrism/.local/state/guild/node.json";
-    guildhallUrl = "https://arctor.repoze.org/guildhall";
+    guildhallUrl = "https://hall.inferguild.org";
     catalogKeyFile = "${inputs.inferguild}/keys/guild-engine-signing.pub";
     engineUrl = "http://127.0.0.1:8000";
     engineIdentity = "radiance";
