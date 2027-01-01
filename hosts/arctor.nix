@@ -558,11 +558,25 @@
     smtpd_sasl_security_options = lib.mkForce "noanonymous";
     recipient_canonical_maps = "regexp:/etc/postfix/canonical";
     sender_canonical_maps = "regexp:/etc/postfix/canonical";
-    smtpd_recipient_restrictions = lib.mkForce ''
-      permit_mynetworks, permit_sasl_authenticated, reject
-    '';
+    # 2027-01 fix: these were both "permit_mynetworks, permit_sasl_authenticated,
+    # reject". main.cf restrictions apply to every smtpd listener without a
+    # per-service -o override -- including the port-25 inbound listener -- so
+    # all external inbound mail was rejected (554 "Sender address rejected" on
+    # RCPT, confirmed with a Gmail test to chrism@inferguild.org; repoze.org
+    # inbound was equally broken). Submission (587/465) keeps its strict
+    # SASL-only restrictions via submissionOptions above -- that is where the
+    # any-domain-via-SASL behavior was actually wanted (06bdba1/37800fd).
+    # Port 25 now: sanity-check sender/recipient domains via DNS, permit local
+    # and virtual-domain delivery, and keep reject_unauth_destination as the
+    # open-relay guard.
     smtpd_sender_restrictions = lib.mkForce ''
-      permit_mynetworks, permit_sasl_authenticated, reject
+      reject_unknown_sender_domain, permit
+    '';
+    smtpd_recipient_restrictions = lib.mkForce ''
+      reject_unknown_recipient_domain,
+      permit_mynetworks,
+      reject_unauth_destination,
+      permit
     '';
   };
 
