@@ -896,13 +896,15 @@ services:
       SETTING_EMAIL_PORT: "587"
       SETTING_EMAIL_USE_TLS: "True"
       SETTING_EMAIL_HOST_USER: "zulip@repoze.org"
-      # Every From address must be on repoze.org, not zulip.repoze.org:
-      # rspamd's DKIM signer covers that domain only (see the guildhall
-      # notes above), so a subdomain From goes unsigned to spam. The
-      # noreply defaults derive from EXTERNAL_HOST and would land on the
-      # subdomain, so pin them here too.
-      SETTING_NOREPLY_EMAIL_ADDRESS: "noreply@repoze.org"
-      SETTING_TOKENIZED_NOREPLY_EMAIL_ADDRESS: "noreply-{token}@repoze.org"
+      # Outgoing From addresses live on domains rspamd's DKIM signer
+      # covers (see the dkim_signing override above: repoze.org and,
+      # since 2027-01, inferguild.org), so a subdomain or unsigned
+      # From would land in spam. The noreply defaults derive from
+      # EXTERNAL_HOST and would land on zulip.inferguild.org's apex,
+      # so pin them explicitly; inferguild.org is DKIM-signed, so
+      # these verify (proton: dkim=pass on the 2027-01 cutover tests).
+      SETTING_NOREPLY_EMAIL_ADDRESS: "noreply@inferguild.org"
+      SETTING_TOKENIZED_NOREPLY_EMAIL_ADDRESS: "noreply-{token}@inferguild.org"
       # This box has no swap and the container sizes itself against the
       # host's memory: pin the lighter multithreaded queue mode instead
       # of the multiprocess default.
