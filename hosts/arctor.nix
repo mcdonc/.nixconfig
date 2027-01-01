@@ -100,6 +100,19 @@
     owner = "rspamd";
     group = "rspamd";
   };
+  # inferguild.org DKIM signing private key (2048-bit RSA, selector
+  # "mail"; minted 2027-01 alongside the zulip.inferguild.org
+  # migration). Same wiring as the repoze.org key above: rspamd reads
+  # it straight out of /run/agenix (dkim_signing override below), and
+  # the public half lives in DNS as a mail._domainkey.inferguild.org
+  # TXT at Namecheap. To rotate: mint a new pair, re-encrypt this
+  # file, publish the matching TXT, rebuild, then restart rspamd.
+  age.secrets."dkim-inferguild-org-mail-key" = {
+    file = ../secrets/dkim-inferguild-org-mail-key.age;
+    mode = "400";
+    owner = "rspamd";
+    group = "rspamd";
+  };
   networking.hostId = "bd246190";
   networking.hostName = "arctor";
   system.stateVersion = "25.05";
@@ -251,6 +264,20 @@
           }
         ]
       }
+      # inferguild.org: same selector/key pattern as repoze.org
+      # (public half at mail._domainkey.inferguild.org, agenix secret
+      # wired up above). Until the DNS TXT exists, outgoing inferguild
+      # .org mail will carry signatures verifiers cannot validate, so
+      # the domain only goes live in dkim signing once the record is
+      # published -- see the mail domain cutover notes.
+      inferguild.org {
+        selectors [
+          {
+            path: "${config.age.secrets."dkim-inferguild-org-mail-key".path}";
+            selector: "mail";
+          }
+        ]
+      }
     }
   '';
 
@@ -396,7 +423,14 @@
     # Zulip owns its hostname outright (no subpath support — see the
     # zulip block below); the stack's container nginx serves plain HTTP
     # on 80, published at 127.0.0.1:8901.
-    virtualHosts."zulip.repoze.org" = {
+    #
+    # 2026: migrated zulip.repoze.org -> zulip.inferguild.org
+    # (SETTING_EXTERNAL_HOST in the zulip block below, plus the
+    # django_site row in the Zulip database). The old name is kept as
+    # a 301 redirect so bookmarks and links baked into old mail and
+    # message history keep resolving; drop this vhost (and the zulip
+    # A record in repoze.org's zone) once the old hostname goes quiet.
+    virtualHosts."zulip.inferguild.org" = {
       forceSSL = true;
       enableACME = true;
       locations."/" = {
@@ -416,6 +450,14 @@
           proxy_read_timeout 20m;
           client_max_body_size 100M;
         '';
+      };
+    };
+
+    virtualHosts."zulip.repoze.org" = {
+      forceSSL = true;
+      enableACME = true;
+      locations."/" = {
+        return = "301 https://zulip.inferguild.org$request_uri";
       };
     };
 
@@ -443,7 +485,12 @@
       stateVersion = 3;
       openFirewall = true;
       fqdn = "arctor.repoze.org";
-      domains = [ "repoze.org" ];
+      # inferguild.org added 2027-01: arctor now accepts mail for both
+      # domains. The MX cutover (inferguild.org -> arctor) happens at
+      # Namecheap only after this config is deployed and verified;
+      # SPF/DKIM/DMARC TXT records for the domain should be published
+      # alongside it.
+      domains = [ "repoze.org" "inferguild.org" ];
       # 26.11 branch: the flat enable* toggles became mailserver.listeners.*
       # (imap=143/StartTLS, imaps=993, submission=587, submissions=465).
       listeners = {
@@ -464,6 +511,16 @@
             "repoze.org" # receive all mails destined for repoze.org
           ];
         };
+        # chrism's inferguild.org identity: same password as
+        # chrism@repoze.org (reuses the same bcrypt secret), catch-all
+        # for the domain, forwarded to plope.com like the repoze.org
+        # address (IMAP is off; chrism reads mail at plope.com).
+        "chrism@inferguild.org" = {
+          hashedPasswordFile = passfile;
+          catchAll = [
+            "inferguild.org" # receive all mails destined for inferguild.org
+          ];
+        };
         # SMTP AUTH account for the Zulip container (see the zulip
         # block below); mailbox unused, submission only.
         "zulip@repoze.org" = {
@@ -473,6 +530,7 @@
 
       forwards = {
         "chrism@repoze.org" = "chrism@plope.com";
+        "chrism@inferguild.org" = "chrism@plope.com";
       };
 
       x509.useACMEHost = "arctor.repoze.org"; # managed by services.nginx above
@@ -793,7 +851,13 @@ services:
     environment:
       # The hostname users type into browsers; Zulip must own it
       # outright (no subpath support — zulip/zulip#11827).
-      SETTING_EXTERNAL_HOST: "zulip.repoze.org"
+      # Migrated from zulip.repoze.org (2027-01). Nothing in the
+      # database stores the realm URL — Zulip 13 derives it at runtime
+      # from EXTERNAL_HOST + the realm subdomain, and
+      # zerver_realmdomain is empty — so flipping this setting plus a
+      # container recreate is the whole migration; the 301 vhost below
+      # keeps old links working.
+      SETTING_EXTERNAL_HOST: "zulip.inferguild.org"
       # Doubles as the From address for support/notification mail
       # (FromAddress.SUPPORT = ZULIP_ADMINISTRATOR).
       SETTING_ZULIP_ADMINISTRATOR: "chrism@repoze.org"

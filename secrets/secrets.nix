@@ -73,6 +73,16 @@ in
     chrism
     arctor
   ];
+  # inferguild.org DKIM signing private key (2048-bit RSA, selector
+  # "mail", minted 2027-01 alongside the zulip.repoze.org ->
+  # zulip.inferguild.org migration). Same wiring as the repoze.org key:
+  # rspamd's dkim_signing.conf points at /run/agenix directly; the
+  # public half goes in DNS as mail._domainkey.inferguild.org TXT.
+  # Encrypted to chrism + arctor, matching the other arctor mail secrets.
+  "dkim-inferguild-org-mail-key.age".publicKeys = [
+    chrism
+    arctor
+  ];
   "chris-mail-password.age".publicKeys = [
     keithmoon
     chrism
