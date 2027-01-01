@@ -19,7 +19,7 @@
 set -euo pipefail
 
 ZULIP_SITE="${ZULIP_SITE:-https://zulip.inferguild.org}"
-ZULIP_EMAIL="${ZULIP_EMAIL:-chrism@plope.com}"
+ZULIP_EMAIL="${ZULIP_EMAIL:-chrism@inferguild.org}"
 ZULIP_KEY_FILE="${ZULIP_KEY_FILE:-/run/agenix/zulip-guildhall-api-key}"
 
 member=""
