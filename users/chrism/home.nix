@@ -49,7 +49,14 @@ let
     target_hostname="''${fqdn%%.*}"
     target_arch=$(nix eval --raw ".#hostArchitectures.$target_hostname" 2>/dev/null)
     export CACHIX_AUTH_TOKEN=$(cat /run/agenix/mcdonc-unhappy-cachix-authtoken)
-    rebuild_cmd=(nixos-rebuild switch --flake ".#$target_hostname" --target-host "chrism@$fqdn" --ask-sudo-password $verbose)
+    # Skip the target-password prompt when the target has passwordless
+    # sudo (roles/sudorelax.nix or wheelNeedsPassword = false, as on
+    # arctor); fall back to prompting only when it actually needs it.
+    elevate_flag=(--elevate=sudo --ask-elevate-password)
+    if ssh -o BatchMode=yes "chrism@$fqdn" 'sudo -n true' 2>/dev/null; then
+      elevate_flag=(--elevate=sudo)
+    fi
+    rebuild_cmd=(nixos-rebuild switch --flake ".#$target_hostname" --target-host "chrism@$fqdn" "''${elevate_flag[@]}" $verbose)
     if [ "$target_arch" = "aarch64-linux" ]; then
       cachix watch-exec mcdonc -- "''${rebuild_cmd[@]}"
     else
@@ -104,13 +111,6 @@ let
     }
     catch wait result
     exit [lindex $result 3]
-  '';
-
-  enfoldrebuild = pkgs.writeShellScriptBin "enfoldrebuild" ''
-    cd $HOME/projects/enfold/nixos
-    fqdn="enfold.repoze.org"
-    nixos-rebuild switch --flake ".#''${fqdn%%.*}" \
-      --target-host chrism@$fqdn --ask-sudo-password
   '';
 
   keithtemps = pkgs.writeShellScriptBin "keithtemps" ''
@@ -259,7 +259,6 @@ in
     msks-tramp
     typescript # for tsc for emacs
     remoterebuild
-    enfoldrebuild
     swnix
     nhswnix
   ];
