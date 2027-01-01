@@ -428,4 +428,14 @@ in
     keithmoon
     arctor
   ];
+  # Zulip realm-admin API key for the guildhall --on-redeem-cmd hook
+  # (inferguild #573): hosts/arctor-zulip-invite-on-redeem.sh reads it
+  # from /run/agenix and invites each newly-redeemed member to Zulip.
+  # The key's account (chrism@plope.com, the realm owner) is what sends
+  # the invites. Encrypted to chrism + arctor, matching the other
+  # arctor service secrets; keithmoon has no use for it.
+  "zulip-guildhall-api-key.age".publicKeys = [
+    chrism
+    arctor
+  ];
 }

@@ -119,6 +119,16 @@
 
   virtualisation.docker.enable = true;
 
+  # The Zulip realm-admin API key the on-redeem hook (#573) reads from
+  # /run/agenix. The hook runs as the guildhall service user, so the
+  # secret is owned by it, mode 0400.
+  age.secrets."zulip-guildhall-api-key" = {
+    file = ../secrets/zulip-guildhall-api-key.age;
+    owner = "guildhall";
+    group = "guildhall";
+    mode = "0400";
+  };
+
   # inferguild guildhall: the OpenAI-compatible surface, ledger, and
   # release channel, root-mounted at hall.inferguild.org (moved off
   # the /guildhall/ path prefix of arctor.repoze.org on 2027-01; the
@@ -201,6 +211,25 @@
     # default loopback relay (127.0.0.1:25) delivers.
     notifyEmail = "chrism@plope.com";
     notifyFrom = "noreply@inferguild.org";
+
+    # The on-redeem hook (#573 / inferguild): every successful invite
+    # redemption execs this command, which invites the new member to
+    # Zulip. The hall runs it best-effort past the grant's commit; a
+    # failure is logged and never fails the redeem. curl + jq come
+    # from the closure; the Zulip API key is read from the agenix
+    # secret declared above.
+    onRedeemCmd =
+      let
+        zulipInvite = pkgs.writeShellApplication {
+          name = "zulip-invite-on-redeem";
+          runtimeInputs = [
+            pkgs.curl
+            pkgs.jq
+          ];
+          text = builtins.readFile ./arctor-zulip-invite-on-redeem.sh;
+        };
+      in
+      "${zulipInvite}/bin/zulip-invite-on-redeem";
 
     # The release set from the closure (#168): built from the same
     # flake pin as the daemon, so a lock bump moves both together
