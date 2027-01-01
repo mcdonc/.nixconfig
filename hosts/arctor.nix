@@ -866,8 +866,11 @@ services:
       # keeps old links working.
       SETTING_EXTERNAL_HOST: "zulip.inferguild.org"
       # Doubles as the From address for support/notification mail
-      # (FromAddress.SUPPORT = ZULIP_ADMINISTRATOR).
-      SETTING_ZULIP_ADMINISTRATOR: "chrism@repoze.org"
+      # (FromAddress.SUPPORT = ZULIP_ADMINISTRATOR). Moved to
+      # inferguild.org 2027-01 alongside the noreply addresses; that
+      # domain is DKIM-signed and chrism@inferguild.org is a real
+      # (catch-all) mailbox on this box.
+      SETTING_ZULIP_ADMINISTRATOR: "chrism@inferguild.org"
       # Host-originated traffic (nginx -> the loopback-published port)
       # arrives from the compose network's gateway — a project-scoped
       # bridge (zulip_default, 172.18.0.0/16 at the time of writing,
