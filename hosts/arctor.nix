@@ -185,11 +185,14 @@
     # the invitee the signup URL; without this pair the mint waits
     # for hand-delivery.
     smtpAddress = "127.0.0.1:25";
-    # The From domain is repoze.org, not the box's arctor.repoze.org
-    # hostname. rspamd's DKIM signer is configured for repoze.org only
-    # (try_fallback and use_esld are off), so a From on the subdomain
-    # leaves the mail unsigned and the spam folder takes it.
-    smtpFrom = "guildhall@repoze.org";
+    # The From domain is inferguild.org -- the guild's own domain, which
+    # rspamd's DKIM signer covers (selector mail; see the dkim_signing
+    # override above). The loopback relay (127.0.0.1:25) earns
+    # LOCAL_OUTBOUND and signs the From, so a noreply@inferguild.org
+    # address verifies and lands in the inbox. (Moved off
+    # guildhall@repoze.org on 2027-01 with the domain cutover; the old
+    # "repoze.org only" signing constraint no longer applies.)
+    smtpFrom = "noreply@inferguild.org";
 
     # The doorbell (#121): queued blessings and member verdicts (#126)
     # mail the founder — the flags default empty ("mail off,
@@ -197,7 +200,7 @@
     # the queue on 2026-12-21. Postfix runs on this box, so the
     # default loopback relay (127.0.0.1:25) delivers.
     notifyEmail = "chrism@plope.com";
-    notifyFrom = "guildhall@repoze.org";
+    notifyFrom = "noreply@inferguild.org";
 
     # The release set from the closure (#168): built from the same
     # flake pin as the daemon, so a lock bump moves both together
