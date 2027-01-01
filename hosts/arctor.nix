@@ -507,13 +507,22 @@
       };
     };
 
-    # inferguild.org apex: the guild's web face is guildhall, root-
-    # mounted at hall.inferguild.org (vhost above). The apex 301s
-    # there, path preserved, so links and API calls made against the
-    # bare domain keep working. This is web-only: mail for the domain
+    # inferguild.org apex (and www, which the zone's wildcard A record
+    # also lands here): the guild's web face is guildhall, root-
+    # mounted at hall.inferguild.org (vhost above). Both 301 there,
+    # path preserved, so links and API calls made against the bare
+    # domain keep working. This is web-only: mail for the domain
     # (MX, SPF, DKIM) is served by the mailserver on 25/465/587/993
-    # and is untouched by this vhost.
+    # and is untouched by these vhosts.
     virtualHosts."inferguild.org" = {
+      forceSSL = true;
+      enableACME = true;
+      locations."/" = {
+        return = "301 https://hall.inferguild.org$request_uri";
+      };
+    };
+
+    virtualHosts."www.inferguild.org" = {
       forceSSL = true;
       enableACME = true;
       locations."/" = {
