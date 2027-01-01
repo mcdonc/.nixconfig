@@ -120,12 +120,13 @@
   virtualisation.docker.enable = true;
 
   # inferguild guildhall: the OpenAI-compatible surface, ledger, and
-  # release channel, served under the /guildhall/ path prefix of the
-  # arctor.repoze.org vhost below. The hall's own paths stay
-  # root-relative (/v1/*, /node, /link/*, /beadle.sh, /release/*,
-  # /account*); the proxyPass trailing slash strips the prefix, and
-  # linkBase carries the prefix so the hall's own generated links
-  # (join approvals, the stamped installer) point back through it.
+  # release channel, root-mounted at hall.inferguild.org (moved off
+  # the /guildhall/ path prefix of arctor.repoze.org on 2027-01; the
+  # old prefix 301s to the new host with the prefix stripped). The
+  # hall's own paths stay root-relative (/v1/*, /node, /link/*,
+  # /beadle.sh, /release/*, /account*); linkBase is the bare host so
+  # generated links (join approvals, the stamped installer) carry no
+  # prefix.
   # nginx fronts it; the listener stays on loopback, so the firewall
   # needs no new port. The catalog rides in the flake input: the hall
   # watches the file and re-signs on change, and an edit means a
@@ -140,7 +141,7 @@
     # PATH below, so the operator's CLI always matches the daemon.
     package = inputs.inferguild.packages.${pkgs.system}.guildhall;
     listenAddress = "127.0.0.1:8093";
-    linkBase = "https://arctor.repoze.org/guildhall";
+    linkBase = "https://hall.inferguild.org";
     catalogKeyFile = "/var/lib/guildhall/catalog.pem";
     # The Book of Rates lives in the state dir since #239 (#195's
     # landing): the module seeds /var/lib/guildhall/catalog.json
@@ -348,23 +349,16 @@
           }
         '';
       };
-      # inferguild guildhall (loopback 8093), under /guildhall/. The
-      # trailing slash on proxyPass strips the prefix; the hall sees
-      # its own root-relative paths. proxyWebsockets covers the
-      # beadle's /guildhall/node socket; proxy_buffering off keeps
-      # streaming chat completions streaming.
+      # guildhall moved to hall.inferguild.org (root-mounted; see the
+      # vhost below). The old /guildhall prefix 301s there with the
+      # prefix stripped, so old invite/signup links in mail keep
+      # working -- the GET follows, and the page then stamps its form
+      # actions onto the new host. API POSTs and the node websocket
+      # do not follow the redirect; those clients repoint at the new
+      # URL (the move is documented for members).
       locations."/guildhall" = {
-        return = "301 /guildhall/";
-      };
-      locations."/guildhall/" = {
-        proxyPass = "http://127.0.0.1:8093/";
-        proxyWebsockets = true;
         extraConfig = ''
-          proxy_set_header Host $host;
-          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-          proxy_set_header X-Forwarded-Proto $scheme;
-          proxy_set_header X-Real-IP $remote_addr;
-          proxy_buffering off;
+          rewrite ^/guildhall(/.*)?$ https://hall.inferguild.org$1 permanent;
         '';
       };
     };
@@ -449,6 +443,26 @@
           proxy_buffering off;
           proxy_read_timeout 20m;
           client_max_body_size 100M;
+        '';
+      };
+    };
+
+    # guildhall: the OpenAI-compatible surface, ledger, and release
+    # channel, root-mounted (linkBase is the bare host). Mirrors the
+    # old /guildhall/ proxy on arctor.repoze.org: websockets for the
+    # node socket, buffering off so streaming completions stream.
+    virtualHosts."hall.inferguild.org" = {
+      forceSSL = true;
+      enableACME = true;
+      locations."/" = {
+        proxyPass = "http://127.0.0.1:8093/";
+        proxyWebsockets = true;
+        extraConfig = ''
+          proxy_set_header Host $host;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $scheme;
+          proxy_set_header X-Real-IP $remote_addr;
+          proxy_buffering off;
         '';
       };
     };
