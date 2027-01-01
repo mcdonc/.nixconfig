@@ -569,15 +569,8 @@
     # Port 25 now: sanity-check sender/recipient domains via DNS, permit local
     # and virtual-domain delivery, and keep reject_unauth_destination as the
     # open-relay guard.
-    smtpd_sender_restrictions = lib.mkForce ''
-      reject_unknown_sender_domain, permit
-    '';
-    smtpd_recipient_restrictions = lib.mkForce ''
-      reject_unknown_recipient_domain,
-      permit_mynetworks,
-      reject_unauth_destination,
-      permit
-    '';
+    smtpd_sender_restrictions = lib.mkForce "reject_unknown_sender_domain, permit";
+    smtpd_recipient_restrictions = lib.mkForce "reject_unknown_recipient_domain, permit_mynetworks, reject_unauth_destination, permit";
   };
 
   #https://bkiran.com/blog/using-nginx-in-nixos
