@@ -230,14 +230,6 @@
         };
       in
       "${zulipInvite}/bin/zulip-invite-on-redeem";
-
-    # The release set from the closure (#168): built from the same
-    # flake pin as the daemon, so a lock bump moves both together
-    # and no hand-staged dir can drift the format. The served
-    # tarballs hold only the guild binary per platform — the
-    # hall-stamped installer fetches and verifies them against the
-    # set's checksums.
-    releaseDir = "${inputs.inferguild.packages.${pkgs.system}.releaseSet}";
   };
 
   # The guildhall CLI on the operator's PATH: key and token issuance
