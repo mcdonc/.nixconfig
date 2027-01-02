@@ -217,6 +217,23 @@
                 extraSpecialArgs = specialArgs;
               };
             }
+            (
+              { lib, ... }:
+              {
+                # Workaround for nixpkgs#607229: python 3.14.11's Doc build sets
+                # html_search_scorer to a path Sphinx resolves against the CWD
+                # instead of the conf dir, so python3.14-doc fails with
+                # FileNotFoundError: tools/static/search_scorer.js. Because
+                # documentation.doc.enable installs every package's "doc" output
+                # into the system path, that one broken output halts every host's
+                # system build. The upstream fix (sphinx#15026, nixpkgs#607264)
+                # hasn't landed in this nixpkgs yet. mkDefault so any host can
+                # re-enable docs; drop this whole block once nixpkgs ships the
+                # sphinx fix. (While off: no NixOS HTML manual/nixos-help and no
+                # per-package /share/doc; man/info pages are unaffected.)
+                documentation.doc.enable = lib.mkDefault false;
+              }
+            )
           ];
           forkInputs = with inputs; [
             {

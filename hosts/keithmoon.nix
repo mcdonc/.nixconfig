@@ -239,6 +239,31 @@
   # Enable OpenGL (userspace GL/Vulkan — RADV/RadeonSI serve the R9700)
   hardware.graphics.enable = true;
 
+  # nixos-hardware's common/cpu/intel also imports common/gpu/intel, which
+  # (because allowUnfree is true) adds the full Intel iGPU stack — including
+  # intel-ocl — to hardware.graphics.extraPackages. intel-ocl's only source
+  # (Intel's SRB5.0_linux64.zip) is gone: registrationcenter-download.intel.com
+  # returns 403 and web.archive.org rate-limits with 429, so the fetch fails
+  # and takes the whole system build down with it. keithmoon has no Intel iGPU
+  # (Xeon E5-2697 v4 + R9700 only), so none of this stack is used. Selecting
+  # the media driver flips useIntelVaapiDriver off, which drops intel-ocl and
+  # the legacy intel-vaapi-driver from the list; the cached intel-media-driver /
+  # intel-compute-runtime / vpl-gpu-rt remain and are harmless.
+  hardware.intelgpu.vaapiDriver = "intel-media-driver";
+
+  # Workaround for nixpkgs#607229: python 3.14.11's Doc build sets
+  # html_search_scorer to a path that Sphinx resolves against the CWD instead
+  # of the conf dir, so python3.14-doc dies with
+  # FileNotFoundError: tools/static/search_scorer.js. Because
+  # documentation.doc.enable installs every package's "doc" output into the
+  # system path, that one broken output stops the whole system build. The
+  # upstream fix (sphinx#15026, nixpkgs#607264) has not landed in this nixpkgs
+  # yet. Turning off "doc"-output installation skips the broken python docs;
+  # man/info pages are separate options and keep working. Re-enable once
+  # nixpkgs ships the sphinx fix. (Side effect while off: no NixOS HTML manual
+  # / nixos-help and no per-package /share/doc.)
+  documentation.doc.enable = false;
+
   # R9700 (RDNA4) swap 2026-12-20: amdgpu replaces the nvidia stack —
   # videoDrivers, the Coolbits fan hack and the whole hardware.nvidia block
   # are gone. Chassis fan floor/ceiling stays on idracfanctl (iDRAC-side,
